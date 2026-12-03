@@ -1,0 +1,10 @@
+name = "cortex-agenda"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "secretina-1d89a"
+ALLOWED_ORIGIN = "https://cortex.barukstore.com.br"
+
+# Segredos (NUNCA aqui): ALLOWED_UID, ICS_PESSOAL, ICS_BARUK, ICS_ESPACOLASER
+# Cadastrar com: npx wrangler secret put NOME

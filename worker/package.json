@@ -1,0 +1,8 @@
+{
+  "name": "cortex-agenda",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "wrangler dev", "deploy": "wrangler deploy", "test": "node test/local.mjs" },
+  "dependencies": { "ical.js": "^2.1.0" },
+  "devDependencies": { "wrangler": "^4" }
+}
