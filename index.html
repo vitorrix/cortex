@@ -118,7 +118,31 @@ button{font:inherit;color:inherit}
 .login button:hover{border-color:rgba(255,255,255,.4)}
 .login button.pri{background:#B6FF3B;color:#020409;border-color:#B6FF3B;font-weight:600}
 .login .err{font-family:var(--mono);font-size:11.5px;color:var(--alert);min-height:1em}
-body:not(.on) .foot,body:not(.on) .clock,body:not(.on) .cycle{visibility:hidden}
+body:not(.on) .foot,body:not(.on) .clock,body:not(.on) .cycle,body:not(.on) .seg{visibility:hidden}
+/* Visões: cérebro / cartões */
+.seg{display:flex;border:1px solid var(--line);border-radius:999px;padding:3px;background:rgba(255,255,255,.04)}
+.seg button{border:0;background:none;padding:6px 13px;border-radius:999px;cursor:pointer;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:rgba(255,255,255,.14);color:var(--text)}
+body.v-cards #cv,body.v-cards #hud{display:none}
+body.v-cards{overflow:hidden}
+#cards{position:fixed;left:0;right:0;top:112px;bottom:44px;overflow-y:auto;z-index:2;padding:6px 20px 20px;
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;align-content:start}
+#cards[hidden]{display:none}
+.chead{grid-column:1/-1;display:flex;align-items:baseline;gap:12px;font-weight:900;font-size:26px;color:var(--c)}
+.chead small{font-family:var(--mono);font-size:11px;font-weight:400;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.ccard{position:relative;text-align:left;display:flex;flex-direction:column;gap:4px;min-height:132px;padding:16px 16px 14px;cursor:pointer;
+  background:rgba(255,255,255,.035);border:1px solid var(--line);border-radius:20px;overflow:hidden;transition:border-color .2s,transform .2s}
+.ccard::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0;background:var(--c);box-shadow:0 0 14px var(--c)}
+.ccard:hover{border-color:rgba(255,255,255,.35)}
+.ccard:active{transform:scale(.98)}
+.ccard .l{font-weight:800;font-size:12.5px;letter-spacing:.1em;text-transform:uppercase;color:#C9CDD6}
+.ccard .v{font-weight:900;font-size:42px;line-height:1.05;color:var(--c);font-variant-numeric:tabular-nums;margin-top:auto}
+.ccard .v small{font-size:.5em;margin-left:2px}
+.ccard .s{font-family:var(--mono);font-size:10.5px;letter-spacing:.05em;color:var(--muted);text-transform:uppercase;display:flex;align-items:center;gap:6px}
+.ccard .s i{width:7px;height:7px;border-radius:50%;background:var(--st);box-shadow:0 0 8px var(--st);flex:none}
+.ccard.sub{min-height:104px}
+.ccard.sub .l{font-size:15px;letter-spacing:.04em;text-transform:none;color:#fff;margin-bottom:auto}
+
 @media (max-width:700px){
   .bar{padding:calc(10px + env(safe-area-inset-top,0px)) 14px 0;flex-wrap:wrap}
   .id b{font-size:18px}
@@ -126,6 +150,20 @@ body:not(.on) .foot,body:not(.on) .clock,body:not(.on) .cycle{visibility:hidden}
   .foot{padding:0 14px calc(10px + env(safe-area-inset-bottom,0px));gap:10px;font-size:9.5px}
   .foot .hint{display:none}
   .kpi .v{font-size:25px}
+  #cards{top:100px;bottom:40px;padding:4px 14px 16px;grid-template-columns:1fr 1fr;gap:10px}
+  .ccard{min-height:118px;padding:14px 12px 12px;border-radius:18px}
+  .ccard .v{font-size:36px}
+  .bar{flex-wrap:nowrap}
+  .bt{display:none}
+  .crumbs{display:none}
+  .id span{display:none}
+  .right{flex-direction:row;align-items:center;flex-wrap:nowrap;justify-content:flex-end;gap:6px}
+  .seg button{padding:5px 9px;font-size:10.5px}
+  .back{padding:6px 10px;font-size:10.5px}
+  .clock{display:none}
+  .panel{top:auto;left:0;right:0;bottom:0;width:100%;height:84vh;border-left:0;border-top:1px solid var(--line);border-radius:24px 24px 0 0;transform:translateY(102%)}
+  .panel.on{transform:none}
+  .panel::before{left:0;right:0;top:0;bottom:auto;width:auto;height:2px}
 }
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation-duration:.01ms!important}}
 </style>
@@ -133,6 +171,7 @@ body:not(.on) .foot,body:not(.on) .clock,body:not(.on) .cycle{visibility:hidden}
 <body>
 <canvas id="cv" aria-hidden="true"></canvas>
 <div id="hud" role="navigation" aria-label="Áreas do cérebro"></div>
+<main id="cards" aria-label="Áreas" hidden></main>
 
 <header class="bar">
   <div>
@@ -140,9 +179,10 @@ body:not(.on) .foot,body:not(.on) .clock,body:not(.on) .cycle{visibility:hidden}
     <nav class="crumbs mono" id="crumbs" aria-label="Caminho"></nav>
   </div>
   <div class="right">
+    <div class="seg mono" id="seg" role="group" aria-label="Visão"><button data-v="brain" aria-pressed="true">Cérebro</button><button data-v="cards" aria-pressed="false">Cartões</button></div>
     <div class="clock mono" id="clock"></div>
     <span class="cycle mono">CICLO 2027 · PLANEJAMENTO</span>
-    <button class="back" id="back" hidden>← Voltar</button>
+    <button class="back" id="back" hidden aria-label="Voltar">←<span class="bt"> Voltar</span></button>
     <button class="back" id="logout" hidden>Sair</button>
   </div>
 </header>
@@ -337,6 +377,7 @@ function setFormation(T, sorted){
 
 let mode='brain', cur=null, leaf=null, hov=null;
 function frame(now){
+  if(document.body.classList.contains('v-cards')){ requestAnimationFrame(frame); return; }
   ctx.setTransform(DPR,0,0,DPR,0,0);
   ctx.globalCompositeOperation='source-over';
   ctx.fillStyle = RM ? '#020409' : 'rgba(2,4,9,0.36)';
@@ -471,7 +512,41 @@ function closeLeaf(silent){
   document.getElementById('scrim').classList.remove('on');
   if(!silent) chrome();
 }
-function goBack(){ if(leaf) closeLeaf(); else if(mode==='area') exitArea(); }
+function goBack(){ if(leaf) closeLeaf(); else if(cur) home(); }
+const home=()=>view==='cards'?exitCards():exitArea();
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let view = localStorage.getItem('cortex_view') || (innerWidth<700?'cards':'brain');
+function renderCards(){
+  const box=document.getElementById('cards'); box.innerHTML='';
+  const mk=(cls,html,c,st,fn,label)=>{ const b=document.createElement('button'); b.className='ccard '+cls;
+    b.style.setProperty('--c',COL[c]); b.style.setProperty('--st',ST[st].c); b.innerHTML=html; b.setAttribute('aria-label',label); b.onclick=fn; box.appendChild(b); };
+  if(!cur){
+    AREAS.forEach(a=>mk('',`<span class="l">${esc(a.name)}</span><span class="v">${a.m?(a.m.pre||'')+fmt(a.m.v,a.m.dec)+(a.m.u?`<small>${esc(a.m.u)}</small>`:''):'—'}</span><span class="s"><i></i>${esc(a.note)}</span>`,
+      a.id,a.st,()=>{ cur=a; renderCards(); chrome(); box.scrollTop=0; },`${a.name}: ${ST[a.st].t}`));
+  } else {
+    const h=document.createElement('div'); h.className='chead'; h.style.setProperty('--c',COL[cur.id]);
+    h.innerHTML=`${esc(cur.name)}<small>${cur.subs.length} galhos</small>`; box.appendChild(h);
+    cur.subs.forEach(s=>mk('sub',`<span class="l">${esc(s.name)}</span><span class="s"><i></i>${esc(s.note)}</span>`,cur.id,s.st,()=>openLeaf(cur,s),`${s.name}: ${ST[s.st].t}. ${s.note}`));
+  }
+}
+function exitCards(){ closeLeaf(true); cur=null; renderCards(); chrome(); }
+function applyView(){
+  closeLeaf(true); cur=null; leaf=null; mode='brain'; hud.innerHTML=''; clearTimeout(window._hudT);
+  document.body.classList.toggle('v-cards', view==='cards');
+  document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.v===view)));
+  document.getElementById('cards').hidden = view!=='cards';
+  if(view==='cards') renderCards();
+  else {
+    resize();
+    P.forEach(p=>{ p.x=Math.random()*1000; p.y=900+Math.random()*200; p.cc='base'; p.ca=0; p.cs=1; });
+    setFormation(BRAIN, false);
+    P.forEach(p=>{ p.t0 = performance.now() + (RM?0:200 + Math.random()*1300); p.dur = RM?1:1600+Math.random()*900; p.bul=(Math.random()-.5)*160; });
+    window._hudT=setTimeout(brainHUD, RM?0:2300);
+  }
+  chrome();
+}
+function setView(v){ view=v; localStorage.setItem('cortex_view',v); applyView(); }
+document.getElementById('seg').addEventListener('click',e=>{ const b=e.target.closest('button'); if(b&&b.dataset.v!==view) setView(b.dataset.v); });
 
 function chartSVG(c, color){
   const W=380,H=170,pl=34,pr=14,pt=18,pb=26;
@@ -493,14 +568,14 @@ function chartSVG(c, color){
 
 function chrome(){
   const cr=document.getElementById('crumbs'); cr.innerHTML='';
-  const parts=[{t:'Cérebro',fn:exitArea}];
+  const parts=[{t:'Início',fn:home}];
   if(cur) parts.push({t:cur.name,fn:()=>leaf&&closeLeaf()});
   if(leaf) parts.push({t:leaf.name});
   parts.forEach((p,i)=>{ if(i){ const s=document.createElement('span'); s.className='sep'; s.textContent='/'; cr.appendChild(s); }
     const b=document.createElement('button'); b.textContent=p.t; if(i===parts.length-1) b.setAttribute('aria-current','page'); else b.onclick=p.fn; cr.appendChild(b); });
   document.getElementById('back').hidden=!cur;
   document.getElementById('logout').hidden=!document.body.classList.contains('on');
-  document.getElementById('hint').textContent = cur ? 'TOQUE NUM GALHO · CENTRO VOLTA' : 'TOQUE NUMA ÁREA PARA ENTRAR';
+  document.getElementById('hint').textContent = view==='cards' ? (cur?'TOQUE NUM GALHO':'TOQUE NUMA ÁREA PARA ENTRAR') : (cur ? 'TOQUE NUM GALHO · CENTRO VOLTA' : 'TOQUE NUMA ÁREA PARA ENTRAR');
 }
 
 /* ================= INTERAÇÃO ================= */
@@ -543,19 +618,13 @@ window.startCortex=function(cfg){
   AREAS=normalizeConfig(cfg);
   AREAS.forEach(a=>{ COL[a.id]=a.color; SPR[a.id]=makeSprite(a.color); });
   BRAIN=buildBrain(); buildEdges();
-  hud.innerHTML=''; mode='brain'; cur=null; leaf=null;
-  closeLeaf(true);
-  P.forEach(p=>{ p.x=Math.random()*1000; p.y=900+Math.random()*200; p.cc='base'; p.ca=0; p.cs=1; });
-  setFormation(BRAIN, false);
-  P.forEach(p=>{ p.t0 = performance.now() + (RM?0:200 + Math.random()*1300); p.dur = RM?1:1600+Math.random()*900; p.bul=(Math.random()-.5)*160; });
-  clearTimeout(window._hudT); window._hudT=setTimeout(brainHUD, RM?0:2300);
   document.body.classList.add('on');
-  chrome();
+  applyView();
 };
 window.stopCortex=function(){
   hud.innerHTML=''; closeLeaf(true); mode='brain'; cur=null; leaf=null; AREAS=[];
   P.forEach(p=>{ p.ta=0; p.sa=p.ca; p.t0=performance.now(); p.dur=600; p.sx=p.x; p.sy=p.y; p.tx=p.x; p.ty=p.y; });
-  document.body.classList.remove('on'); chrome();
+  document.getElementById('cards').innerHTML=''; document.body.classList.remove('on'); chrome();
 };
 window.cortexToast=toast;
 </script>
