@@ -8,7 +8,7 @@ import { firebaseConfig } from "./firebase-config.js";
 import { eixoConfig } from "./eixo-config.js";
 
 // Estrutura inicial (sem dado pessoal). Gravada uma única vez se o documento não existir.
-const DEFAULT_CONFIG = { versao: 3, areas: [
+const DEFAULT_CONFIG = { versao: 4, areas: [
   { id:'fin', name:'Financeiro', color:'#B6FF3B', x:305, y:240, subs:[
     {id:'fluxo',name:'Fluxo de caixa'},{id:'contas',name:'Contas a pagar'},{id:'invest',name:'Investimentos'},{id:'patri',name:'Patrimônio'},{id:'empresas',name:'Empresas'}]},
   { id:'est', name:'Estudos', color:'#3FC8FF', x:695, y:240, subs:[
@@ -16,7 +16,7 @@ const DEFAULT_CONFIG = { versao: 3, areas: [
   { id:'sau', name:'Saúde', color:'#FF375F', x:215, y:430, subs:[
     {id:'exames',name:'Exames'},{id:'trat',name:'Tratamentos'},{id:'melhorar',name:'Pontos a melhorar'},{id:'consultas',name:'Consultas'},{id:'suple',name:'Suplementos'}]},
   { id:'tra', name:'Trabalho', color:'#FFD60A', x:785, y:430, subs:[
-    {id:'baruk',name:'Baruk Store'},{id:'oliveira',name:'Rep. Oliveira'},{id:'software',name:'Software'},{id:'molda',name:'Molda 3D'},{id:'eixo',name:'Eixo · DRE'}]},
+    {id:'baruk',name:'Baruk Store'},{id:'software',name:'Software'},{id:'eixo',name:'Eixo · DRE'}]},
   { id:'esp', name:'Esportes', color:'#FF9F0A', x:335, y:585, subs:[
     {id:'treinos',name:'Treinos'},{id:'corpo',name:'Evolução corporal'},{id:'metas',name:'Metas'},{id:'personal',name:'Personal'}]},
   { id:'fam', name:'Família', color:'#C277FF', x:665, y:585, subs:[
@@ -45,13 +45,17 @@ calendarios: { 'Pessoal':{area:'pes',sub:'comp'}, 'Baruk':{area:'tra',sub:'baruk
 // Documentos antigos ganham o que faltar (v2: Pessoal, regras, calendários; v3: galho Eixo em
 // Trabalho) sem perder nada do que já existe.
 function upgradeConfig(cfg) {
-  if ((cfg.versao || 1) >= 3) return cfg;
-  const out = { ...cfg, versao: 3, areas: [...(cfg.areas || [])] };
+  if ((cfg.versao || 1) >= 4) return cfg;
+  const out = { ...cfg, versao: 4, areas: [...(cfg.areas || [])] };
   if (!out.areas.some(a => a.id === 'pes')) out.areas.push(DEFAULT_CONFIG.areas.find(a => a.id === 'pes'));
   if (!out.regras) out.regras = DEFAULT_CONFIG.regras;
   if (!out.calendarios) out.calendarios = DEFAULT_CONFIG.calendarios;
   out.areas = out.areas.map(a => a.id === 'tra' && !(a.subs || []).some(x => x.id === 'eixo')
     ? { ...a, subs: [...(a.subs || []), { id: 'eixo', name: 'Eixo · DRE' }] } : a);
+  // v4: Rep. Oliveira e Molda 3D saem de Trabalho por enquanto (para voltar, é só recriar o galho
+  // no documento users/{uid}/cortex/config; id 'oliveira' e 'molda').
+  out.areas = out.areas.map(a => a.id === 'tra'
+    ? { ...a, subs: (a.subs || []).filter(x => x.id !== 'oliveira' && x.id !== 'molda') } : a);
   return out;
 }
 
