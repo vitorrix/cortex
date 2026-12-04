@@ -19,8 +19,8 @@ export default {
     if (req.method !== "GET") return json({ erro: "método não permitido" }, 405);
 
     const bearer = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-    const uid = await verifyFirebaseToken(bearer, { projectId: env.FIREBASE_PROJECT_ID, allowedUid: env.ALLOWED_UID });
-    if (!uid) return json({ erro: "não autorizado" }, 401);
+    const v = await verifyFirebaseToken(bearer, { projectId: env.FIREBASE_PROJECT_ID, allowedUid: env.ALLOWED_UID });
+    if (!v.uid) return json({ erro: "não autorizado", motivo: v.motivo }, 401);
 
     const url = new URL(req.url);
     const dias = Math.min(60, Math.max(1, parseInt(url.searchParams.get("dias") || "14", 10) || 14));

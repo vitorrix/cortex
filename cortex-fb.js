@@ -53,7 +53,10 @@ if (!firebaseConfig.apiKey) {
     if (!auth.currentUser) throw new Error('sem login');
     const token = await auth.currentUser.getIdToken();
     const r = await fetch(`${AGENDA_URL}?dias=${dias}`, { headers: { Authorization: `Bearer ${token}` } });
-    if (!r.ok) throw new Error(r.status === 401 ? 'não autorizado' : `erro ${r.status}`);
+    if (!r.ok) {
+      let m = ''; try { m = (await r.json()).motivo || ''; } catch {}
+      throw new Error(r.status === 401 ? `não autorizado${m ? ' (' + m + ')' : ''}` : `erro ${r.status}`);
+    }
     return r.json();
   };
 
