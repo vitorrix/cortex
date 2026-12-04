@@ -505,7 +505,7 @@ function clearTags(cb){ hud.querySelectorAll('.tag').forEach(b=>b.classList.remo
 function brainHUD(){
   AREAS.forEach((a,i)=>{
     const b=tagEl('', a.x, a.y, a.id, a.st);
-    b.innerHTML=`<span class="l">${a.name}</span><span class="v"></span><span class="s"><i></i>${a.note}</span>`;
+    b.innerHTML=`<span class="l">${esc(a.name)}</span><span class="v"></span><span class="s"><i></i>${esc(a.note)}</span>`;
     b.setAttribute('aria-label',`${a.name}: ${ST[a.st].t}`);
     b.onclick=()=>enterArea(a);
     b.onmouseenter=()=>setHov(a.id); b.onmouseleave=()=>setHov(null);
@@ -516,12 +516,12 @@ function brainHUD(){
 }
 function areaHUD(a){
   const c=tagEl('center', 500, 400, a.id, a.st);
-  c.innerHTML=`<span class="l">${a.name}</span><span class="v"></span><span class="s"><i></i>${a.note}</span>`;
+  c.innerHTML=`<span class="l">${esc(a.name)}</span><span class="v"></span><span class="s"><i></i>${esc(a.note)}</span>`;
   c.setAttribute('aria-label',`${a.name}. Voltar ao cérebro`); c.onclick=exitArea;
   if(a.m) countUp(c.querySelector('.v'), a.m.v, a.m.dec, a.m.pre, a.m.u, 200); else c.querySelector('.v').textContent='—';
   a.subs.forEach(s=>{
     const b=tagEl('sub', s.wx, s.wy+(compact?62:64), a.id, s.st);
-    b.innerHTML=`<span class="l">${s.name}</span><span class="s"><i></i>${s.note}</span>`;
+    b.innerHTML=`<span class="l">${esc(s.name)}</span><span class="s"><i></i>${esc(s.note)}</span>`;
     b.setAttribute('aria-label',`${s.name}: ${ST[s.st].t}. ${s.note}`);
     b.onclick=()=>openLeaf(a,s);
   });
@@ -552,12 +552,12 @@ function openLeaf(a,s){
   panel.style.setProperty('--c',COL[a.id]);
   document.getElementById('pPath').textContent=a.name;
   document.getElementById('pTitle').textContent=s.name;
-  document.getElementById('pStatus').innerHTML=`<i style="background:${ST[s.st].c};color:${ST[s.st].c}"></i>${ST[s.st].t} · ${s.note}`;
+  document.getElementById('pStatus').innerHTML=`<i style="background:${ST[s.st].c};color:${ST[s.st].c}"></i>${ST[s.st].t} · ${esc(s.note)}`;
   const kc=[COL[a.id], '#FFFFFF', COL[a.id], '#FFFFFF'];
   let h='';
-  if(d.kpis.length) h+=`<div class="card"><div class="kpis">`+d.kpis.map((k,i)=>`<div class="kpi" style="--kc:${kc[i%4]}"><div class="l">${k[0]}</div><div class="v" data-v="${k[1]}"></div>${k[2]?`<div class="s">${k[2]}</div>`:''}</div>`).join('')+`</div></div>`;
-  if(d.chart) h+=`<div class="card chart"><div class="sec">${d.chart.t}</div>${chartSVG(d.chart, COL[a.id])}</div>`;
-  if(d.items.length) h+=`<div class="card"><div class="sec">${esc(d.itemsTitle||'Histórico')}</div><ul class="tl">`+d.items.map(it=>`<li><i style="background:${ST[it[2]].c}"></i><span class="d">${it[0]}</span><span>${it[1]}</span></li>`).join('')+`</ul></div>`;
+  if(d.kpis.length) h+=`<div class="card"><div class="kpis">`+d.kpis.map((k,i)=>`<div class="kpi" style="--kc:${kc[i%4]}"><div class="l">${esc(k[0])}</div><div class="v" data-v="${esc(k[1])}"></div>${k[2]?`<div class="s">${esc(k[2])}</div>`:''}</div>`).join('')+`</div></div>`;
+  if(d.chart) h+=`<div class="card chart"><div class="sec">${esc(d.chart.t)}</div>${chartSVG(d.chart, COL[a.id])}</div>`;
+  if(d.items.length) h+=`<div class="card"><div class="sec">${esc(d.itemsTitle||'Histórico')}</div><ul class="tl">`+d.items.map(it=>`<li><i style="background:${ST[it[2]].c}"></i><span class="d">${esc(it[0])}</span><span>${esc(it[1])}</span></li>`).join('')+`</ul></div>`;
   const ag=agendaCardHTML(s); h+=ag;
   if(d.link) h+=`<a class="ex-add" href="${esc(d.link.url)}" target="_blank" rel="noopener">${esc(d.link.t)} ↗</a>`;
   if(d.foot) h+=`<p class="sample">${esc(d.foot)}</p>`;
