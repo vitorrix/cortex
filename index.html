@@ -671,7 +671,8 @@ window.cortexToast=toast;
   function render(data){
     const by={};
     (data.eventos||[]).forEach(e=>{
-      const k=e.diaInteiro?String(e.inicio).slice(0,10):dayKey(new Date(e.inicio));
+      let k=e.diaInteiro?String(e.inicio).slice(0,10):dayKey(new Date(e.inicio));
+      if(k<dayKey(new Date())) k=dayKey(new Date()); // evento em andamento (começou antes de hoje) aparece em Hoje
       (by[k]=by[k]||[]).push(e);
     });
     const keys=Object.keys(by).sort();
