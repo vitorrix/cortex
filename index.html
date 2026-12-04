@@ -166,7 +166,12 @@ body.v-cards{overflow:hidden}
   .crumbs{display:none}
   .id span{display:none}
   .right{flex-direction:row;align-items:center;flex-wrap:nowrap;justify-content:flex-end;gap:6px}
-  .seg button{padding:5px 9px;font-size:10.5px}
+  .seg button{padding:5px 8px;font-size:10px;letter-spacing:.04em}
+  .right .back{padding:6px 9px;font-size:10px;letter-spacing:.04em}
+  .bar .right{gap:4px}
+  .id b{font-size:16px;letter-spacing:.02em}
+  .seg button{padding:5px 6px}
+  .right .back{padding:6px 8px}
   .back{padding:6px 10px;font-size:10.5px}
   .clock{display:none}
   .panel{top:auto;left:0;right:0;bottom:0;width:100%;height:84vh;border-left:0;border-top:1px solid var(--line);border-radius:24px 24px 0 0;transform:translateY(102%)}
@@ -188,6 +193,28 @@ body.v-cards{overflow:hidden}
 .agenda .a-cal{font-family:var(--mono);font-size:10.5px;color:var(--dim);margin-top:2px}
 .agenda .a-msg{font-family:var(--mono);font-size:12px;color:var(--muted);padding:12px 0}
 @media (max-width:700px){ .agenda{top:auto;height:84vh;width:100%;border-left:0;border-top:1px solid var(--line);border-radius:24px 24px 0 0;transform:translateY(102%)} .agenda.on{transform:none} }
+
+/* Saúde > Exames */
+.ex-add{width:100%;margin:6px 0 14px;padding:12px;border-radius:14px;border:1px dashed var(--c);background:rgba(255,255,255,.03);color:var(--c);font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.ex-add:hover{background:rgba(255,255,255,.07)}
+.ex-err{font-family:var(--mono);font-size:11.5px;color:#FF6B61;line-height:1.5;margin:8px 0}
+.ex-sel{width:100%;margin:0 0 10px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--text);font-family:var(--rounded);font-weight:800;font-size:14px}
+.ex-cap{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:6px;line-height:1.5}
+.ex-out li{cursor:pointer}
+.ex-out .rv{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--warn);white-space:nowrap}
+.tl .ex-del{margin-left:auto;border:0;background:none;color:var(--dim);font-size:20px;line-height:1;cursor:pointer;padding:0 4px}
+.tl .ex-del:hover{color:var(--alert)}
+#exForm label{display:block;font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+#exForm input{width:100%;margin-top:5px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--text);font-family:var(--rounded);font-size:15px;min-width:0}
+#exForm input:focus{outline:2px solid var(--c);outline-offset:1px}
+.ex-row2{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin:6px 0 16px}
+.ex-m{position:relative;border:1px solid var(--line);border-radius:14px;padding:10px 38px 10px 10px;margin-bottom:10px;background:rgba(255,255,255,.02)}
+.ex-m2{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:6px;margin-top:6px}
+.ex-m2 input,.ex-m>input{margin-top:0!important;font-size:14px!important;padding:9px 10px!important}
+.ex-x{position:absolute;top:6px;right:6px;width:28px;height:28px;border:0;background:none;color:var(--dim);font-size:20px;cursor:pointer}
+.ex-link{border:0;background:none;color:var(--c);font-family:var(--mono);font-size:12px;letter-spacing:.06em;cursor:pointer;padding:6px 0;text-transform:uppercase}
+.ex-actions{display:flex;gap:10px;justify-content:flex-end;margin:14px 0 6px}
+.back.pri{border-color:var(--c);color:var(--c)}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation-duration:.01ms!important}}
 </style>
 </head>
@@ -527,7 +554,9 @@ function openLeaf(a,s){
   if(d.chart) h+=`<div class="card chart"><div class="sec">${d.chart.t}</div>${chartSVG(d.chart, COL[a.id])}</div>`;
   if(d.items.length) h+=`<div class="card"><div class="sec">Histórico</div><ul class="tl">`+d.items.map(it=>`<li><i style="background:${ST[it[2]].c}"></i><span class="d">${it[0]}</span><span>${it[1]}</span></li>`).join('')+`</ul></div>`;
   if(!d.kpis.length && !d.items.length) h+='<p class="sample">// sem dados neste galho ainda</p>';
+  const isEx=(a.id==='sau'&&s.id==='exames'); if(isEx){ exMode='list'; h=examesHTML(); }
   const body=document.getElementById('pBody'); body.innerHTML=h; body.scrollTop=0;
+  if(isEx) bindExames();
   body.querySelectorAll('.kpi .v').forEach((el,i)=>countText(el, el.dataset.v, 250+i*90));
   panel.classList.add('on'); panel.setAttribute('aria-hidden','false');
   document.getElementById('scrim').classList.add('on');
@@ -640,6 +669,164 @@ let rT; addEventListener('resize',()=>{ clearTimeout(rT); rT=setTimeout(()=>{ re
 resize();
 requestAnimationFrame(frame);
 
+
+/* ================= SAÚDE > EXAMES ================= */
+let EXAMES=[], EXERR=null, exMarker=null, exMode='list';
+const exNorm=n=>String(n||'').trim().toLowerCase();
+const exDate=d=>{ const [y,m,dd]=String(d).split('-'); return `${dd}/${m}/${y}`; };
+const exShort=d=>{ const [,m,dd]=String(d).split('-'); return `${dd}/${m}`; };
+const nf=v=>Number(v).toLocaleString('pt-BR',{maximumFractionDigits:2});
+const exOut=p=>(p.min!=null&&p.v<p.min)?'low':(p.max!=null&&p.v>p.max)?'high':null;
+const exRef=p=>p.min!=null&&p.max!=null?`${nf(p.min)}–${nf(p.max)}`:p.min!=null?`≥ ${nf(p.min)}`:p.max!=null?`≤ ${nf(p.max)}`:'sem faixa';
+function exSeries(){
+  const map=new Map();
+  EXAMES.forEach(e=>(e.marcadores||[]).forEach(m=>{
+    const k=exNorm(m.nome); if(!k||typeof m.valor!=='number') return;
+    if(!map.has(k)) map.set(k,{nome:m.nome,pts:[]});
+    const o=map.get(k);
+    o.pts.push({d:e.data,v:m.valor,min:m.min??null,max:m.max??null,u:m.unidade||'',lab:e.laboratorio||''});
+  }));
+  map.forEach(o=>o.pts.sort((x,y)=>String(x.d).localeCompare(String(y.d))));
+  return map;
+}
+function exLatestOut(){
+  return [...exSeries().entries()].map(([k,o])=>({k,o,p:o.pts[o.pts.length-1]})).filter(x=>exOut(x.p));
+}
+function applyExamStatus(){
+  const a=AREAS.find(x=>x.id==='sau'), s=a&&a.subs.find(x=>x.id==='exames'); if(!s) return;
+  if(EXERR||!EXAMES.length){ s.st='idle'; s.note=EXERR?'sem acesso':'sem exames'; }
+  else { const n=exLatestOut().length; s.st=n?'warn':'ok'; s.note=n?`${n} fora da faixa`:`em dia · ${exShort(EXAMES[EXAMES.length-1].data)}`; }
+  a.st=rollup(a.subs); a.note=a.st==='warn'?'atenção: exames':a.st==='ok'?'em dia':'sem dados';
+  if(view==='cards') renderCards();
+  else if(hud.children.length){ hud.innerHTML=''; if(mode==='area'&&cur) areaHUD(cur); else if(mode==='brain') brainHUD(); }
+}
+async function loadExames(){
+  try{ EXAMES=await window.cortexExames.list(); EXERR=null; }catch(e){ EXERR=e; console.error('exames',e); }
+  applyExamStatus(); if(leaf&&leaf.id==='exames') renderExamesPanel();
+}
+function exErrText(e){ return e&&e.code==='permission-denied'?'sem permissão no Firestore para users/{uid}/cortex_exames (as regras precisam liberar essa coleção)':((e&&(e.message||e.code))||'erro'); }
+const axn=(v,range)=>Number(v).toLocaleString('pt-BR',{maximumFractionDigits:range>=8?0:range>=0.8?1:2});
+function exChart(o,color){
+  const pts=o.pts, W=380,H=196,pl=42,pr=14,pt=24,pb=30, n=pts.length;
+  const last=[...pts].reverse().find(p=>p.min!=null||p.max!=null)||{};
+  const vals=pts.map(p=>p.v); [last.min,last.max].forEach(x=>{ if(x!=null) vals.push(x); });
+  let mn=Math.min(...vals), mx=Math.max(...vals); const pad=(mx-mn)*.18||Math.abs(mx)*.1||1; mn-=pad; mx+=pad;
+  const X=i=>n===1?(pl+W-pr)/2:pl+i*(W-pl-pr)/(n-1), Y=v=>pt+(1-(v-mn)/(mx-mn))*(H-pt-pb);
+  const T=(x,y,t,a,c,sz,w)=>`<text x="${x}" y="${y}" font-size="${sz||10}" fill="${c||'#6B7383'}" text-anchor="${a}" ${w?`font-weight="${w}"`:''} font-family="JetBrains Mono,monospace">${t}</text>`;
+  let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.nome)} ao longo do tempo">`;
+  [0,.5,1].forEach(f=>{ const y=pt+f*(H-pt-pb); s+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="rgba(150,180,230,.12)"/>`+T(pl-6,y+4,axn(mx-f*(mx-mn),mx-mn),'end'); });
+  if(last.min!=null||last.max!=null){
+    const y1=last.max!=null?Y(last.max):pt, y2=last.min!=null?Y(last.min):H-pb;
+    s+=`<rect x="${pl}" y="${y1}" width="${W-pl-pr}" height="${Math.max(0,y2-y1)}" fill="rgba(48,209,88,.10)"/>`;
+    if(last.max!=null) s+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(last.max)}" y2="${Y(last.max)}" stroke="#30D158" stroke-dasharray="4 5" stroke-opacity=".7"/>`+T(W-pr,Y(last.max)-5,`máx ${nf(last.max)}`,'end','#30D158');
+    if(last.min!=null) s+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(last.min)}" y2="${Y(last.min)}" stroke="#30D158" stroke-dasharray="4 5" stroke-opacity=".7"/>`+T(W-pr,Y(last.min)+13,`mín ${nf(last.min)}`,'end','#30D158');
+  }
+  if(n>1) s+=`<path d="${pts.map((p,i)=>`${i?'L':'M'}${X(i).toFixed(1)} ${Y(p.v).toFixed(1)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linejoin="round"/>`;
+  const step=Math.ceil(n/6);
+  pts.forEach((p,i)=>{
+    const out=exOut(p), c=out?ST.warn.c:'#fff';
+    s+=`<circle cx="${X(i)}" cy="${Y(p.v)}" r="${out?4.6:3.6}" fill="${c}"/>`;
+    if(n<=8||i===n-1) s+=T(X(i),Y(p.v)-10,nf(p.v),'middle',out?ST.warn.c:color,12,800);
+    if(i%step===0||i===n-1) s+=T(X(i),H-9,exShort(p.d),'middle');
+  });
+  return s+'</svg>';
+}
+function examesHTML(){
+  if(exMode==='form') return exFormHTML();
+  const color=COL.sau||'#FF375F', series=exSeries(), out=exLatestOut();
+  let h=`<button class="ex-add" id="exNew">+ Novo exame</button>`;
+  if(EXERR) h+=`<p class="ex-err">// não consegui ler os exames: ${esc(exErrText(EXERR))}</p>`;
+  if(!EXAMES.length){ return h+(EXERR?'':'<p class="sample">// nenhum exame cadastrado ainda</p>'); }
+  const kc=[color,'#FFFFFF',out.length?ST.warn.c:color,'#FFFFFF'];
+  h+=`<div class="card"><div class="kpis">`+[['Exames',String(EXAMES.length)],['Marcadores',String(series.size)],['Fora da faixa',String(out.length)],['Último',exDate(EXAMES[EXAMES.length-1].data)]]
+    .map((k,i)=>`<div class="kpi" style="--kc:${kc[i]}"><div class="l">${k[0]}</div><div class="v" data-v="${k[1]}"></div></div>`).join('')+`</div></div>`;
+  if(out.length) h+=`<div class="card"><div class="sec">Fora da faixa (último valor)</div><ul class="tl ex-out">`+out.map(x=>`<li data-mk="${esc(x.k)}"><i style="background:${ST.warn.c}"></i><span>${esc(x.o.nome)}</span><span class="rv">${nf(x.p.v)} ${esc(x.p.u)} · ref ${esc(exRef(x.p))}</span></li>`).join('')+`</ul></div>`;
+  const names=[...series.entries()].sort((x,y)=>x[1].nome.localeCompare(y[1].nome,'pt-BR'));
+  if(!exMarker||!series.has(exMarker)) exMarker=(out[0]&&out[0].k)||names[0][0];
+  h+=`<div class="card chart"><div class="sec">Evolução do marcador</div><select class="ex-sel" id="exSel" aria-label="Marcador">`+names.map(([k,o])=>`<option value="${esc(k)}"${k===exMarker?' selected':''}>${esc(o.nome)}</option>`).join('')+`</select><div id="exChart"></div></div>`;
+  h+=`<div class="card"><div class="sec">Histórico</div><ul class="tl">`+[...EXAMES].reverse().map(e=>{
+    const bad=(e.marcadores||[]).some(m=>exOut({v:m.valor,min:m.min??null,max:m.max??null}));
+    return `<li><i style="background:${bad?ST.warn.c:ST.ok.c}"></i><span class="d">${exDate(e.data)}</span><span>${esc(e.laboratorio||'sem laboratório')} · ${(e.marcadores||[]).length} marcadores</span><button class="ex-del" data-id="${esc(e.id)}" aria-label="Excluir exame de ${exDate(e.data)}">×</button></li>`;
+  }).join('')+`</ul></div>`;
+  return h;
+}
+function drawExChart(){
+  const box=document.getElementById('exChart'); if(!box) return;
+  const o=exSeries().get(exMarker); if(!o){ box.innerHTML=''; return; }
+  const last=o.pts[o.pts.length-1];
+  box.innerHTML=exChart(o,COL.sau||'#FF375F')+`<div class="ex-cap">${o.pts.length} ${o.pts.length>1?'medições':'medição'} · última: ${nf(last.v)} ${esc(last.u)} · faixa de referência ${esc(exRef(last))} ${esc(last.u)}</div>`;
+}
+function exRowHTML(){
+  return `<div class="ex-m"><input class="mn" list="exNames" placeholder="Marcador (ex.: Colesterol LDL)" aria-label="Marcador" autocomplete="off"><div class="ex-m2"><input class="mv" inputmode="decimal" placeholder="Valor" aria-label="Valor"><input class="mu" placeholder="Unid." aria-label="Unidade"><input class="mmin" inputmode="decimal" placeholder="Mín" aria-label="Faixa mínima"><input class="mmax" inputmode="decimal" placeholder="Máx" aria-label="Faixa máxima"></div><button type="button" class="ex-x" aria-label="Remover marcador">×</button></div>`;
+}
+function exFormHTML(){
+  const hoje=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
+  const names=[...exSeries().values()].map(o=>`<option value="${esc(o.nome)}">`).join('');
+  return `<form id="exForm" autocomplete="off"><div class="ex-row2"><label>Data<input type="date" id="exData" value="${hoje}" required></label><label>Laboratório<input type="text" id="exLab" placeholder="ex.: Fleury"></label></div><div class="sec">Marcadores</div><div id="exRows">${exRowHTML().repeat(3)}</div><button type="button" class="ex-link" id="exAddRow">+ marcador</button><datalist id="exNames">${names}</datalist><p class="ex-err" id="exFErr" role="alert"></p><div class="ex-actions"><button type="button" class="back" id="exCancel">Cancelar</button><button type="submit" class="back pri" id="exSave">Salvar exame</button></div></form>`;
+}
+function exNum(v){
+  v=String(v||'').trim(); if(!v) return null;
+  v=v.includes(',')?v.replace(/\./g,'').replace(',','.'):v;
+  const n=parseFloat(v); return Number.isFinite(n)?n:NaN;
+}
+function renderExamesPanel(){
+  const body=document.getElementById('pBody'); if(!body) return;
+  const st=body.scrollTop, a=AREAS.find(x=>x.id==='sau'), s=a&&a.subs.find(x=>x.id==='exames');
+  if(s) document.getElementById('pStatus').innerHTML=`<i style="background:${ST[s.st].c};color:${ST[s.st].c}"></i>${ST[s.st].t} · ${esc(s.note)}`;
+  body.innerHTML=examesHTML(); bindExames();
+  body.querySelectorAll('.kpi .v').forEach((el,i)=>countText(el, el.dataset.v, 100+i*60));
+  body.scrollTop=exMode==='form'?0:st;
+}
+function bindExames(){
+  const body=document.getElementById('pBody'), $=id=>document.getElementById(id);
+  if(exMode==='list'){
+    const nw=$('exNew'); if(nw) nw.onclick=()=>{ exMode='form'; renderExamesPanel(); };
+    const sel=$('exSel'); if(sel){ sel.onchange=()=>{ exMarker=sel.value; drawExChart(); }; drawExChart(); }
+    body.querySelectorAll('.ex-out li').forEach(li=>li.onclick=()=>{ exMarker=li.dataset.mk; const sl=$('exSel'); if(sl) sl.value=exMarker; drawExChart(); const c=$('exChart'); c&&c.scrollIntoView({behavior:RM?'auto':'smooth',block:'center'}); });
+    body.querySelectorAll('.ex-del').forEach(b=>b.onclick=async()=>{
+      const e=EXAMES.find(x=>x.id===b.dataset.id); if(!e||!confirm(`Excluir o exame de ${exDate(e.data)}? Não dá para desfazer.`)) return;
+      try{ await window.cortexExames.remove(e.id); EXAMES=EXAMES.filter(x=>x.id!==e.id); applyExamStatus(); renderExamesPanel(); toast('Exame excluído'); }
+      catch(err){ toast('Não consegui excluir: '+exErrText(err)); }
+    });
+    return;
+  }
+  const rows=$('exRows');
+  $('exAddRow').onclick=()=>{ rows.insertAdjacentHTML('beforeend',exRowHTML()); rows.lastElementChild.querySelector('.mn').focus(); };
+  rows.addEventListener('click',e=>{ const x=e.target.closest('.ex-x'); if(x&&rows.children.length>1) x.parentElement.remove(); });
+  rows.addEventListener('change',e=>{   // repete unidade e faixa do último exame com o mesmo marcador
+    if(!e.target.classList.contains('mn')) return;
+    const o=exSeries().get(exNorm(e.target.value)); if(!o) return;
+    const p=o.pts[o.pts.length-1], r=e.target.closest('.ex-m');
+    const set=(c,v)=>{ const i=r.querySelector(c); if(i&&!i.value&&v!=null&&v!=='') i.value=String(v).replace('.',','); };
+    set('.mu',p.u); set('.mmin',p.min); set('.mmax',p.max);
+  });
+  $('exCancel').onclick=()=>{ exMode='list'; renderExamesPanel(); };
+  $('exForm').onsubmit=async ev=>{
+    ev.preventDefault(); const err=$('exFErr'); err.textContent='';
+    const data=$('exData').value, lab=$('exLab').value.trim(), marcadores=[];
+    for(const r of rows.children){
+      const nome=r.querySelector('.mn').value.trim(), vs=r.querySelector('.mv').value.trim();
+      const mn=r.querySelector('.mmin').value, mx=r.querySelector('.mmax').value;
+      if(!nome&&!vs&&!mn&&!mx&&!r.querySelector('.mu').value.trim()) continue;
+      const valor=exNum(vs), min=exNum(mn), max=exNum(mx);
+      if(!nome){ err.textContent='Falta o nome de um marcador.'; return; }
+      if(valor==null||Number.isNaN(valor)){ err.textContent=`Valor inválido em "${nome}".`; return; }
+      if(Number.isNaN(min)||Number.isNaN(max)){ err.textContent=`Faixa inválida em "${nome}".`; return; }
+      if(min!=null&&max!=null&&min>max){ err.textContent=`Em "${nome}", o mínimo é maior que o máximo.`; return; }
+      marcadores.push({nome,valor,unidade:r.querySelector('.mu').value.trim(),min,max});
+    }
+    if(!data){ err.textContent='Informe a data do exame.'; return; }
+    if(!marcadores.length){ err.textContent='Adicione ao menos um marcador com valor.'; return; }
+    const btn=$('exSave'); btn.disabled=true; btn.textContent='Salvando…';
+    try{
+      const ex={data,laboratorio:lab,marcadores};
+      const id=await window.cortexExames.save(ex);
+      EXAMES=[...EXAMES,{id,...ex}].sort((x,y)=>String(x.data).localeCompare(String(y.data))); EXERR=null;
+      exMode='list'; exMarker=null; applyExamStatus(); renderExamesPanel(); toast('Exame salvo');
+    }catch(e2){ err.textContent='Não consegui salvar: '+exErrText(e2); btn.disabled=false; btn.textContent='Salvar exame'; }
+  };
+}
+
 /* ================= INÍCIO (chamado após login e leitura da configuração) ================= */
 let started=false;
 window.startCortex=function(cfg){
@@ -649,9 +836,10 @@ window.startCortex=function(cfg){
   document.body.classList.add('on');
   window.cortexAgendaUI&&window.cortexAgendaUI.show();
   applyView();
+  if(window.cortexExames) loadExames();
 };
 window.stopCortex=function(){
-  hud.innerHTML=''; closeLeaf(true); mode='brain'; cur=null; leaf=null; AREAS=[];
+  hud.innerHTML=''; closeLeaf(true); mode='brain'; cur=null; leaf=null; AREAS=[]; EXAMES=[]; EXERR=null; exMarker=null; exMode='list';
   P.forEach(p=>{ p.ta=0; p.sa=p.ca; p.t0=performance.now(); p.dur=600; p.sx=p.x; p.sy=p.y; p.tx=p.x; p.ty=p.y; });
   document.getElementById('cards').innerHTML=''; document.body.classList.remove('on'); window.cortexAgendaUI&&window.cortexAgendaUI.hide(); chrome();
 };

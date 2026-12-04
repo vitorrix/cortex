@@ -3,7 +3,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, collection, getDocs, addDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
 // Estrutura inicial (sem dado pessoal). Gravada uma única vez se o documento não existir.
@@ -46,6 +46,20 @@ if (!firebaseConfig.apiKey) {
     await setDoc(ref, DEFAULT_CONFIG);
     return DEFAULT_CONFIG;
   }
+
+  // Exames (Saúde > Exames): users/{uid}/cortex_exames/{id}. Coleção própria do Córtex.
+  const exCol = () => collection(db, 'users', auth.currentUser.uid, 'cortex_exames');
+  window.cortexExames = {
+    async list() {
+      const snap = await getDocs(exCol());
+      return snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => String(x.data).localeCompare(String(y.data)));
+    },
+    async save(ex) {
+      const ref = await addDoc(exCol(), { ...ex, criadoEm: new Date().toISOString() });
+      return ref.id;
+    },
+    async remove(id) { await deleteDoc(doc(db, 'users', auth.currentUser.uid, 'cortex_exames', id)); }
+  };
 
   // Agenda: o Worker valida o ID token e só responde ao dono. URL pública, sem segredo.
   const AGENDA_URL = 'https://cortex-agenda.mycortex.workers.dev/';
