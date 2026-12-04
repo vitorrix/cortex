@@ -35,7 +35,11 @@ export default {
         const r = await fetch(link, { cf: { cacheTtl: 300, cacheEverything: true } });
         if (!r.ok) throw new Error("http " + r.status);
         eventos.push(...expandCalendar(await r.text(), nome, from, to).eventos);
-      } catch (e) { falhas.push(`${nome} (${String((e && e.message) || e).replace(/https?:\/\/\S+/g, "[link]").slice(0, 80)})`); }
+      } catch (e) {
+        // Nunca repetir e.message: pode conter o valor do segredo.
+        const m = /^http \d{3}$/.test((e && e.message) || "") ? e.message : (e instanceof TypeError ? "link inválido no segredo" : "falha ao ler o calendário");
+        falhas.push(`${nome} (${m})`);
+      }
     }));
     eventos.sort((a, b) => a.inicio.localeCompare(b.inicio));
     return json({ geradoEm: new Date().toISOString(), dias, falhas, eventos });
