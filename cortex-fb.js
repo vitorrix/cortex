@@ -47,6 +47,16 @@ if (!firebaseConfig.apiKey) {
     return DEFAULT_CONFIG;
   }
 
+  // Agenda: o Worker valida o ID token e só responde ao dono. URL pública, sem segredo.
+  const AGENDA_URL = 'https://cortex-agenda.mycortex.workers.dev/';
+  window.cortexLoadAgenda = async (dias = 14) => {
+    if (!auth.currentUser) throw new Error('sem login');
+    const token = await auth.currentUser.getIdToken();
+    const r = await fetch(`${AGENDA_URL}?dias=${dias}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!r.ok) throw new Error(r.status === 401 ? 'não autorizado' : `erro ${r.status}`);
+    return r.json();
+  };
+
   onAuthStateChanged(auth, async user => {
     if (!user) { loginEl.hidden = false; window.stopCortex && window.stopCortex(); return; }
     try {

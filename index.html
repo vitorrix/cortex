@@ -173,6 +173,21 @@ body.v-cards{overflow:hidden}
   .panel.on{transform:none}
   .panel::before{left:0;right:0;top:0;bottom:auto;width:auto;height:2px}
 }
+
+/* Agenda (iCloud via Worker) */
+.agenda{position:fixed;top:0;right:0;bottom:0;width:min(420px,100%);background:var(--panel);backdrop-filter:blur(18px);border-left:1px solid var(--line);z-index:6;transform:translateX(102%);transition:transform .35s;display:flex;flex-direction:column}
+.agenda.on{transform:none}
+.agenda .a-head{display:flex;justify-content:space-between;align-items:center;padding:20px 20px 12px}
+.agenda h2{margin:0;font-family:var(--rounded);font-weight:800;font-size:26px;letter-spacing:-.01em}
+.agenda .a-body{overflow:auto;padding:0 20px 24px;flex:1}
+.agenda .a-day{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:18px 0 8px}
+.agenda .a-day.hoje{color:var(--text)}
+.agenda .a-ev{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.agenda .a-t{font-family:var(--mono);font-size:12px;color:var(--muted);min-width:46px}
+.agenda .a-ti{font-size:14px;line-height:1.3}
+.agenda .a-cal{font-family:var(--mono);font-size:10.5px;color:var(--dim);margin-top:2px}
+.agenda .a-msg{font-family:var(--mono);font-size:12px;color:var(--muted);padding:12px 0}
+@media (max-width:700px){ .agenda{top:auto;height:84vh;width:100%;border-left:0;border-top:1px solid var(--line);border-radius:24px 24px 0 0;transform:translateY(102%)} .agenda.on{transform:none} }
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation-duration:.01ms!important}}
 </style>
 </head>
@@ -188,6 +203,7 @@ body.v-cards{overflow:hidden}
   </div>
   <div class="right">
     <div class="seg mono" id="seg" role="group" aria-label="Visão"><button data-v="brain" aria-pressed="true">Cérebro</button><button data-v="cards" aria-pressed="false">Cartões</button></div>
+    <button class="back" id="agBtn" hidden>Agenda</button>
     <div class="clock mono" id="clock"></div>
     <span class="cycle mono">CICLO 2027 · PLANEJAMENTO</span>
     <button class="back" id="back" hidden aria-label="Voltar">←<span class="bt"> Voltar</span></button>
@@ -219,6 +235,10 @@ body.v-cards{overflow:hidden}
     <input id="say" type="text" placeholder="> registrar: fiz exame hoje, segue o PDF">
     <button id="send" aria-label="Registrar"><svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
   </div>
+</aside>
+<aside class="agenda" id="agenda" aria-hidden="true">
+  <div class="a-head"><h2>Agenda</h2><button class="p-close" id="agClose" aria-label="Fechar">×</button></div>
+  <div class="a-body" id="agBody"></div>
 </aside>
 <div class="toast" id="toast"></div>
 <div class="login" id="login" hidden>
@@ -627,14 +647,58 @@ window.startCortex=function(cfg){
   AREAS.forEach(a=>{ COL[a.id]=a.color; SPR[a.id]=makeSprite(a.color); });
   BRAIN=buildBrain(); buildEdges();
   document.body.classList.add('on');
+  window.cortexAgendaUI&&window.cortexAgendaUI.show();
   applyView();
 };
 window.stopCortex=function(){
   hud.innerHTML=''; closeLeaf(true); mode='brain'; cur=null; leaf=null; AREAS=[];
   P.forEach(p=>{ p.ta=0; p.sa=p.ca; p.t0=performance.now(); p.dur=600; p.sx=p.x; p.sy=p.y; p.tx=p.x; p.ty=p.y; });
-  document.getElementById('cards').innerHTML=''; document.body.classList.remove('on'); chrome();
+  document.getElementById('cards').innerHTML=''; document.body.classList.remove('on'); window.cortexAgendaUI&&window.cortexAgendaUI.hide(); chrome();
 };
 window.cortexToast=toast;
+/* ================= AGENDA (lida do Worker; o Córtex só exibe) ================= */
+(function(){
+  const ag=document.getElementById('agenda'), body=document.getElementById('agBody'), btn=document.getElementById('agBtn');
+  let loaded=0;
+  const dayKey=d=>d.toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
+  const hm=d=>d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'});
+  function dayLabel(k){
+    const hoje=dayKey(new Date()), amanha=dayKey(new Date(Date.now()+864e5));
+    const d=new Date(k+'T12:00:00-03:00');
+    const txt=d.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'short',timeZone:'America/Sao_Paulo'});
+    return k===hoje?'Hoje · '+txt:k===amanha?'Amanhã · '+txt:txt;
+  }
+  function render(data){
+    const by={};
+    (data.eventos||[]).forEach(e=>{
+      const k=e.diaInteiro?String(e.inicio).slice(0,10):dayKey(new Date(e.inicio));
+      (by[k]=by[k]||[]).push(e);
+    });
+    const keys=Object.keys(by).sort();
+    let h=(data.falhas&&data.falhas.length)?`<div class="a-msg">// não consegui ler: ${data.falhas.map(esc).join(', ')}</div>`:'';
+    if(!keys.length) h+='<div class="a-msg">// nenhum compromisso nos próximos dias</div>';
+    const hoje=dayKey(new Date());
+    keys.forEach(k=>{
+      h+=`<div class="a-day${k===hoje?' hoje':''}">${esc(dayLabel(k))}</div>`;
+      by[k].forEach(e=>{
+        h+=`<div class="a-ev"><div class="a-t">${e.diaInteiro?'dia todo':hm(new Date(e.inicio))}</div><div><div class="a-ti">${esc(e.titulo||'(sem título)')}</div><div class="a-cal">${esc(e.calendario||'')}${e.local?' · '+esc(e.local):''}</div></div></div>`;
+      });
+    });
+    body.innerHTML=h;
+  }
+  async function load(force){
+    if(!force && Date.now()-loaded<120000) return;
+    body.innerHTML='<div class="a-msg">// carregando…</div>';
+    try{ render(await window.cortexLoadAgenda(14)); loaded=Date.now(); }
+    catch(e){ body.innerHTML=`<div class="a-msg">// agenda indisponível: ${esc(e.message||e)}</div>`; }
+  }
+  function open(){ ag.classList.add('on'); ag.setAttribute('aria-hidden','false'); load(); }
+  function close(){ ag.classList.remove('on'); ag.setAttribute('aria-hidden','true'); }
+  btn.addEventListener('click',()=>ag.classList.contains('on')?close():open());
+  document.getElementById('agClose').addEventListener('click',close);
+  window.cortexAgendaUI={show:()=>{btn.hidden=false;}, hide:()=>{btn.hidden=true;close();loaded=0;}};
+})();
+
 </script>
 </body>
 </html>
