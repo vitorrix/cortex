@@ -30,12 +30,12 @@ export default {
     const eventos = [], falhas = [];
     await Promise.all(CALS.map(async ([nome, chave]) => {
       const link = toHttps(env[chave]);
-      if (!link) { falhas.push(nome); return; }
+      if (!link) { falhas.push(`${nome} (segredo ${chave} vazio)`); return; }
       try {
         const r = await fetch(link, { cf: { cacheTtl: 300, cacheEverything: true } });
         if (!r.ok) throw new Error("http " + r.status);
         eventos.push(...expandCalendar(await r.text(), nome, from, to).eventos);
-      } catch { falhas.push(nome); }
+      } catch (e) { falhas.push(`${nome} (${String((e && e.message) || e).replace(/https?:\/\/\S+/g, "[link]").slice(0, 80)})`); }
     }));
     eventos.sort((a, b) => a.inicio.localeCompare(b.inicio));
     return json({ geradoEm: new Date().toISOString(), dias, falhas, eventos });
