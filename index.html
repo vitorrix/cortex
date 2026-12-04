@@ -209,9 +209,10 @@ a.ex-add{display:block;text-align:center;text-decoration:none;box-sizing:border-
 .ex-out .rv{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--warn);white-space:nowrap}
 .tl .ex-del{margin-left:auto;border:0;background:none;color:var(--dim);font-size:20px;line-height:1;cursor:pointer;padding:0 4px}
 .tl .ex-del:hover{color:var(--alert)}
-#exForm label{display:block;font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-#exForm input{width:100%;margin-top:5px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--text);font-family:var(--rounded);font-size:15px;min-width:0}
-#exForm input:focus{outline:2px solid var(--c);outline-offset:1px}
+#exForm label,#eixoForm label{display:block;font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+#exForm input,#eixoForm input{width:100%;margin-top:5px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--text);font-family:var(--rounded);font-size:15px;min-width:0}
+#exForm input:focus,#eixoForm input:focus{outline:2px solid var(--c);outline-offset:1px}
+.eixo-box{margin:6px 0 16px}.eixo-box label{margin-bottom:10px}
 .ex-row2{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin:6px 0 16px}
 .ex-m{position:relative;border:1px solid var(--line);border-radius:14px;padding:10px 38px 10px 10px;margin-bottom:10px;background:rgba(255,255,255,.02)}
 .ex-m2{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:6px;margin-top:6px}
@@ -563,8 +564,10 @@ function openLeaf(a,s){
   if(d.foot) h+=`<p class="sample">${esc(d.foot)}</p>`;
   if(!d.kpis.length && !d.items.length && !ag && !d.link) h+='<p class="sample">// sem dados neste galho ainda</p>';
   const isEx=(a.id==='sau'&&s.id==='exames'); if(isEx){ exMode='list'; h=examesHTML(); }
+  const isEixo=(a.id==='tra'&&s.id==='eixo'); if(isEixo) h=eixoLoginHTML()+h;
   const body=document.getElementById('pBody'); body.innerHTML=h; body.scrollTop=0;
   if(isEx) bindExames();
+  if(isEixo) bindEixoLogin(a,s);
   body.querySelectorAll('.kpi .v').forEach((el,i)=>countText(el, el.dataset.v, 250+i*90));
   panel.classList.add('on'); panel.setAttribute('aria-hidden','false');
   document.getElementById('scrim').classList.add('on');
@@ -922,13 +925,80 @@ function applyFinStatus(){
   if(i){ i.st='ok'; i.note=brl0(R.totalInvestido);
     LEAF['fin/invest']={kpis:[['Total investido',brl(R.totalInvestido)]],items:[],link,foot}; }
 }
+
+/* ================= EIXO (outro projeto Firebase) -> Trabalho > Eixo · DRE ================= */
+let EIXO={estado:'carregando',R:null,err:null};
+const EIXO_URL='https://eixo.barukstore.com.br/#/relatorios';
+const pct1=f=>(Number(f||0)*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
+function eixoLoginHTML(){
+  if(EIXO.estado!=='login') return '';
+  return `<div class="card eixo-box"><div class="sec">Conectar ao Eixo</div><p class="ex-cap">O Eixo tem login próprio. Entre uma vez com a conta master dele; o Córtex só lê o resumo que o Eixo grava e não guarda a senha.</p><form id="eixoForm"><label>E-mail do Eixo<input type="email" id="eixoEmail" autocomplete="username" required></label><label>Senha do Eixo<input type="password" id="eixoSenha" autocomplete="current-password" required></label><p class="ex-err" id="eixoErr" role="alert"></p><div class="ex-actions"><button type="submit" class="back pri" id="eixoGo">Entrar no Eixo</button></div></form></div>`;
+}
+function bindEixoLogin(a,s){
+  const f=document.getElementById('eixoForm'); if(!f) return;
+  f.onsubmit=async ev=>{
+    ev.preventDefault(); const err=document.getElementById('eixoErr'), btn=document.getElementById('eixoGo'); err.textContent='';
+    btn.disabled=true; btn.textContent='Entrando…';
+    try{
+      await window.cortexEixo.entrar(document.getElementById('eixoEmail').value.trim(), document.getElementById('eixoSenha').value);
+      document.getElementById('eixoSenha').value='';
+      await loadEixo(); if(leaf&&leaf.id==='eixo'&&cur) openLeaf(cur,leaf);
+    }catch(e){
+      err.textContent=e&&e.code==='auth/invalid-credential'?'E-mail ou senha do Eixo incorretos.':'Não consegui entrar: '+((e&&(e.code||e.message))||'erro');
+      btn.disabled=false; btn.textContent='Entrar no Eixo';
+    }
+  };
+}
+async function loadEixo(){
+  try{
+    if(!window.cortexEixo||!window.cortexEixo.configurado){ EIXO={estado:'semconfig',R:null,err:null}; }
+    else if(!(await window.cortexEixo.usuario())){ EIXO={estado:'login',R:null,err:null}; }
+    else{
+      const R=await window.cortexEixo.resumo(finPeriodo());
+      EIXO=R?{estado:'ok',R,err:null}:{estado:'semresumo',R:null,err:null};
+    }
+  }catch(e){ EIXO={estado:'erro',R:null,err:e}; console.warn('eixo',e); }
+  applyLinks();
+}
+function applyEixoStatus(){
+  const a=AREAS.find(x=>x.id==='tra'), s=a&&a.subs.find(x=>x.id==='eixo'); if(!s) return;
+  delete LEAF['tra/eixo']; if(a) a.m=null;
+  const link={t:'Abrir o Eixo',url:EIXO_URL};
+  const msg={carregando:['idle','carregando…'],semconfig:['idle','sem config'],login:['idle','entrar no Eixo'],semresumo:['idle','sem resumo'],erro:['idle','sem acesso']}[EIXO.estado];
+  if(msg){
+    s.st=msg[0]; s.note=msg[1];
+    const foot={semconfig:'// falta preencher eixo-config.js com a configuração web do Eixo',
+      semresumo:'// o Eixo ainda não gravou o resumo deste mês (abra o Eixo logado como master)',
+      erro:'// não consegui ler o Eixo: '+(EIXO.err&&(EIXO.err.code||EIXO.err.message)||'erro'),
+      login:'',carregando:''}[EIXO.estado];
+    LEAF['tra/eixo']={kpis:[],items:[],link,foot}; return;
+  }
+  const R=EIXO.R, ant=R.anterior||{};
+  const var_=(ant.receitaBruta>0)?`${R.receitaBruta>=ant.receitaBruta?'+':''}${((R.receitaBruta/ant.receitaBruta-1)*100).toLocaleString('pt-BR',{maximumFractionDigits:0})}% vs mês anterior`:'sem mês anterior';
+  s.st=R.resultadoLiquido<0?'alert':'ok';
+  s.note=`fatur. ${brl0(R.receitaBruta)} · margem ${pct1(R.margemLiquida)}`;
+  a.m={v:R.receitaBruta,dec:0,pre:'R$ ',u:''};
+  const L=(sig,nome,v,st)=>[sig,`${nome} · ${brl(v)}`,st||'idle'];
+  const idade=R.geradoEm?Math.round((Date.now()-Date.parse(R.geradoEm))/36e5):null;
+  LEAF['tra/eixo']={
+    kpis:[['Faturamento',brl0(R.receitaBruta),var_],['Lucro bruto',brl0(R.lucroBruto),'margem '+pct1(R.margemBruta)],['Resultado líquido',brl0(R.resultadoLiquido),'após despesas e financeiro'],['Margem líquida',pct1(R.margemLiquida),'operacional '+pct1(R.margemOperacional)]],
+    itemsTitle:`DRE de ${R.mes} · regime de caixa`,
+    items:[L('(+)','Receita bruta',R.receitaBruta),L('(−)','Impostos',R.impostos),L('(=)','Receita líquida',R.receitaLiquida),
+      L('(−)','Custo dos produtos (CMV)',R.cmv),L('(=)','Lucro bruto',R.lucroBruto,R.lucroBruto<0?'alert':'ok'),
+      L('(−)','Despesas operacionais',R.despesasOperacionais),L('(−)','Despesas de vendas',R.despesasVendas),
+      L('(=)','Lucro operacional',R.lucroOperacional,R.lucroOperacional<0?'alert':'ok'),
+      L('(±)','Resultado financeiro',R.resultadoFinanceiro),L('(=)','Resultado líquido',R.resultadoLiquido,R.resultadoLiquido<0?'alert':'ok')],
+    link,
+    foot:`// gravado pelo Eixo${R.geradoEm?' em '+exShort(dayKeyBR(new Date(R.geradoEm)))+' '+hmBR(new Date(R.geradoEm)):''} · só conta o que foi liquidado (caixa)${idade!=null&&idade>48?' · DESATUALIZADO (abra o Eixo como master)':''}`};
+}
+
 function refreshUI(){
   if(view==='cards') renderCards();
   else if(hud.children.length){ hud.innerHTML=''; if(mode==='area'&&cur) areaHUD(cur); else if(mode==='brain') brainHUD(); }
 }
 function applyLinks(){
   if(!AREAS.length) return;
-  applyExamStatus(); applyFinStatus(); applyAgendaLinks();
+  applyExamStatus(); applyFinStatus(); applyEixoStatus(); applyAgendaLinks();
   AREAS.forEach(a=>{
     a.st=rollup(a.subs);
     const ruim=(a.st==='alert'||a.st==='warn')&&a.subs.find(s=>s.st===a.st);
@@ -966,10 +1036,11 @@ window.startCortex=function(cfg){
   CFGX={regras:cfg.regras||[],calendarios:cfg.calendarios||{}};
   if(window.cortexExames) loadExames();
   if(window.cortexResumo) loadResumo();
+  loadEixo();
   if(window.cortexLoadAgenda) loadAgendaData(true).catch(e=>console.warn('agenda',e));
 };
 window.stopCortex=function(){
-  hud.innerHTML=''; closeLeaf(true); mode='brain'; cur=null; leaf=null; AREAS=[]; EXAMES=[]; EXERR=null; exMarker=null; exMode='list'; RESUMO=null; RESUMO_ERR=null; AGENDA={at:0,data:null}; CFGX={regras:[],calendarios:{}};
+  hud.innerHTML=''; closeLeaf(true); mode='brain'; cur=null; leaf=null; AREAS=[]; EXAMES=[]; EXERR=null; exMarker=null; exMode='list'; RESUMO=null; RESUMO_ERR=null; EIXO={estado:'carregando',R:null,err:null}; AGENDA={at:0,data:null}; CFGX={regras:[],calendarios:{}};
   P.forEach(p=>{ p.ta=0; p.sa=p.ca; p.t0=performance.now(); p.dur=600; p.sx=p.x; p.sy=p.y; p.tx=p.x; p.ty=p.y; });
   document.getElementById('cards').innerHTML=''; document.body.classList.remove('on'); window.cortexAgendaUI&&window.cortexAgendaUI.hide(); chrome();
 };

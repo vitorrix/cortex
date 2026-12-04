@@ -5,9 +5,10 @@ import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, GoogleAuthProv
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, collection, getDocs, addDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
+import { eixoConfig } from "./eixo-config.js";
 
 // Estrutura inicial (sem dado pessoal). Gravada uma única vez se o documento não existir.
-const DEFAULT_CONFIG = { versao: 2, areas: [
+const DEFAULT_CONFIG = { versao: 3, areas: [
   { id:'fin', name:'Financeiro', color:'#B6FF3B', x:305, y:240, subs:[
     {id:'fluxo',name:'Fluxo de caixa'},{id:'contas',name:'Contas a pagar'},{id:'invest',name:'Investimentos'},{id:'patri',name:'Patrimônio'},{id:'empresas',name:'Empresas'}]},
   { id:'est', name:'Estudos', color:'#3FC8FF', x:695, y:240, subs:[
@@ -15,7 +16,7 @@ const DEFAULT_CONFIG = { versao: 2, areas: [
   { id:'sau', name:'Saúde', color:'#FF375F', x:215, y:430, subs:[
     {id:'exames',name:'Exames'},{id:'trat',name:'Tratamentos'},{id:'melhorar',name:'Pontos a melhorar'},{id:'consultas',name:'Consultas'},{id:'suple',name:'Suplementos'}]},
   { id:'tra', name:'Trabalho', color:'#FFD60A', x:785, y:430, subs:[
-    {id:'baruk',name:'Baruk Store'},{id:'oliveira',name:'Rep. Oliveira'},{id:'software',name:'Software'},{id:'molda',name:'Molda 3D'}]},
+    {id:'baruk',name:'Baruk Store'},{id:'oliveira',name:'Rep. Oliveira'},{id:'software',name:'Software'},{id:'molda',name:'Molda 3D'},{id:'eixo',name:'Eixo · DRE'}]},
   { id:'esp', name:'Esportes', color:'#FF9F0A', x:335, y:585, subs:[
     {id:'treinos',name:'Treinos'},{id:'corpo',name:'Evolução corporal'},{id:'metas',name:'Metas'},{id:'personal',name:'Personal'}]},
   { id:'fam', name:'Família', color:'#C277FF', x:665, y:585, subs:[
@@ -41,13 +42,16 @@ regras: [
 calendarios: { 'Pessoal':{area:'pes',sub:'comp'}, 'Baruk':{area:'tra',sub:'baruk'}, 'Espaçolaser':{area:'pes',sub:'cuidados'} }
 };
 
-// Documentos antigos (versao 1) ganham Pessoal, regras e calendários sem perder o que já existe.
+// Documentos antigos ganham o que faltar (v2: Pessoal, regras, calendários; v3: galho Eixo em
+// Trabalho) sem perder nada do que já existe.
 function upgradeConfig(cfg) {
-  if ((cfg.versao || 1) >= 2) return cfg;
-  const out = { ...cfg, versao: 2, areas: [...(cfg.areas || [])] };
+  if ((cfg.versao || 1) >= 3) return cfg;
+  const out = { ...cfg, versao: 3, areas: [...(cfg.areas || [])] };
   if (!out.areas.some(a => a.id === 'pes')) out.areas.push(DEFAULT_CONFIG.areas.find(a => a.id === 'pes'));
   if (!out.regras) out.regras = DEFAULT_CONFIG.regras;
   if (!out.calendarios) out.calendarios = DEFAULT_CONFIG.calendarios;
+  out.areas = out.areas.map(a => a.id === 'tra' && !(a.subs || []).some(x => x.id === 'eixo')
+    ? { ...a, subs: [...(a.subs || []), { id: 'eixo', name: 'Eixo · DRE' }] } : a);
   return out;
 }
 
@@ -105,6 +109,31 @@ if (!firebaseConfig.apiKey) {
     }
   };
 
+  // Eixo: OUTRO projeto Firebase (eixo-ac8e0), com login próprio. O Córtex só LÊ o resumo que o
+  // próprio Eixo grava em relatorios/cortex-AAAA-MM. A sessão fica no navegador (o app nunca guarda senha).
+  let eixo = null;
+  const eixoApp = () => {
+    if (eixo) return eixo;
+    if (!eixoConfig.apiKey) return null;
+    const app = initializeApp(eixoConfig, 'eixo');
+    eixo = { auth: getAuth(app), db: getFirestore(app) };
+    return eixo;
+  };
+  window.cortexEixo = {
+    configurado: !!eixoConfig.apiKey,
+    async usuario() { const e = eixoApp(); if (!e) return null; await e.auth.authStateReady(); return e.auth.currentUser; },
+    async entrar(email, senha) { const e = eixoApp(); if (!e) throw new Error('sem config'); await signInWithEmailAndPassword(e.auth, email, senha); },
+    async sair() { const e = eixoApp(); if (e) await signOut(e.auth); },
+    async resumo(mes) {
+      const e = eixoApp(); if (!e) return null;
+      const snap = await getDoc(doc(e.db, 'relatorios', 'cortex-' + mes));
+      if (!snap.exists()) return null;
+      const d = snap.data();
+      if (d.geradoEm && d.geradoEm.toDate) d.geradoEm = d.geradoEm.toDate().toISOString();
+      return d;
+    }
+  };
+
   // Agenda: o Worker valida o ID token e só responde ao dono. URL pública, sem segredo.
   const AGENDA_URL = 'https://cortex-agenda.mycortex.workers.dev/';
   window.cortexLoadAgenda = async (dias = 14) => {
@@ -142,5 +171,5 @@ if (!firebaseConfig.apiKey) {
     showErr('');
     try { await signInWithPopup(auth, new GoogleAuthProvider()); } catch (e) { showErr(errMsg(e)); }
   });
-  $('logout').addEventListener('click', () => signOut(auth));
+  $('logout').addEventListener('click', async () => { try { await window.cortexEixo.sair(); } catch {} signOut(auth); });
 }
