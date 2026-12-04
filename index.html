@@ -194,6 +194,11 @@ body.v-cards{overflow:hidden}
 .agenda .a-msg{font-family:var(--mono);font-size:12px;color:var(--muted);padding:12px 0}
 @media (max-width:700px){ .agenda{top:auto;height:84vh;width:100%;border-left:0;border-top:1px solid var(--line);border-radius:24px 24px 0 0;transform:translateY(102%)} .agenda.on{transform:none} }
 
+/* Ligações */
+a.ex-add{display:block;text-align:center;text-decoration:none;box-sizing:border-box}
+.agenda .a-link{font-family:var(--mono);font-size:10.5px;margin-top:3px;cursor:pointer;letter-spacing:.03em}
+.agenda .a-link:hover{text-decoration:underline}
+.tl .rv{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--muted);white-space:nowrap}
 /* Saúde > Exames */
 .ex-add{width:100%;margin:6px 0 14px;padding:12px;border-radius:14px;border:1px dashed var(--c);background:rgba(255,255,255,.03);color:var(--c);font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
 .ex-add:hover{background:rgba(255,255,255,.07)}
@@ -480,7 +485,7 @@ function countUp(el, to, dec, pre, unit, delay){
   requestAnimationFrame(tick);
 }
 function countText(el, str, delay){
-  if(/[\/:]/.test(str)){ el.textContent=str; return; }
+  if(/[\/:]/.test(str)||/\d\.\d{3}/.test(str)){ el.textContent=str; return; }
   const m=str.match(/\d+(?:,\d+)?/); if(!m){ el.textContent=str; return; }
   const num=parseFloat(m[0].replace(',','.')), dec=(m[0].split(',')[1]||'').length;
   const pre=str.slice(0,m.index), post=str.slice(m.index+m[0].length);
@@ -552,8 +557,11 @@ function openLeaf(a,s){
   let h='';
   if(d.kpis.length) h+=`<div class="card"><div class="kpis">`+d.kpis.map((k,i)=>`<div class="kpi" style="--kc:${kc[i%4]}"><div class="l">${k[0]}</div><div class="v" data-v="${k[1]}"></div>${k[2]?`<div class="s">${k[2]}</div>`:''}</div>`).join('')+`</div></div>`;
   if(d.chart) h+=`<div class="card chart"><div class="sec">${d.chart.t}</div>${chartSVG(d.chart, COL[a.id])}</div>`;
-  if(d.items.length) h+=`<div class="card"><div class="sec">Histórico</div><ul class="tl">`+d.items.map(it=>`<li><i style="background:${ST[it[2]].c}"></i><span class="d">${it[0]}</span><span>${it[1]}</span></li>`).join('')+`</ul></div>`;
-  if(!d.kpis.length && !d.items.length) h+='<p class="sample">// sem dados neste galho ainda</p>';
+  if(d.items.length) h+=`<div class="card"><div class="sec">${esc(d.itemsTitle||'Histórico')}</div><ul class="tl">`+d.items.map(it=>`<li><i style="background:${ST[it[2]].c}"></i><span class="d">${it[0]}</span><span>${it[1]}</span></li>`).join('')+`</ul></div>`;
+  const ag=agendaCardHTML(s); h+=ag;
+  if(d.link) h+=`<a class="ex-add" href="${esc(d.link.url)}" target="_blank" rel="noopener">${esc(d.link.t)} ↗</a>`;
+  if(d.foot) h+=`<p class="sample">${esc(d.foot)}</p>`;
+  if(!d.kpis.length && !d.items.length && !ag && !d.link) h+='<p class="sample">// sem dados neste galho ainda</p>';
   const isEx=(a.id==='sau'&&s.id==='exames'); if(isEx){ exMode='list'; h=examesHTML(); }
   const body=document.getElementById('pBody'); body.innerHTML=h; body.scrollTop=0;
   if(isEx) bindExames();
@@ -696,13 +704,10 @@ function applyExamStatus(){
   const a=AREAS.find(x=>x.id==='sau'), s=a&&a.subs.find(x=>x.id==='exames'); if(!s) return;
   if(EXERR||!EXAMES.length){ s.st='idle'; s.note=EXERR?'sem acesso':'sem exames'; }
   else { const n=exLatestOut().length; s.st=n?'warn':'ok'; s.note=n?`${n} fora da faixa`:`em dia · ${exShort(EXAMES[EXAMES.length-1].data)}`; }
-  a.st=rollup(a.subs); a.note=a.st==='warn'?'atenção: exames':a.st==='ok'?'em dia':'sem dados';
-  if(view==='cards') renderCards();
-  else if(hud.children.length){ hud.innerHTML=''; if(mode==='area'&&cur) areaHUD(cur); else if(mode==='brain') brainHUD(); }
 }
 async function loadExames(){
   try{ EXAMES=await window.cortexExames.list(); EXERR=null; }catch(e){ EXERR=e; console.error('exames',e); }
-  applyExamStatus(); if(leaf&&leaf.id==='exames') renderExamesPanel();
+  applyLinks(); if(leaf&&leaf.id==='exames') renderExamesPanel();
 }
 function exErrText(e){ return e&&e.code==='permission-denied'?'sem permissão no Firestore para users/{uid}/cortex_exames (as regras precisam liberar essa coleção)':((e&&(e.message||e.code))||'erro'); }
 const axn=(v,range)=>Number(v).toLocaleString('pt-BR',{maximumFractionDigits:range>=8?0:range>=0.8?1:2});
@@ -735,6 +740,7 @@ function examesHTML(){
   if(exMode==='form') return exFormHTML();
   const color=COL.sau||'#FF375F', series=exSeries(), out=exLatestOut();
   let h=`<button class="ex-add" id="exNew">+ Novo exame</button>`;
+  { const sa=AREAS.find(x=>x.id==='sau'), ss=sa&&sa.subs.find(x=>x.id==='exames'); if(ss) h+=agendaCardHTML(ss); }
   if(EXERR) h+=`<p class="ex-err">// não consegui ler os exames: ${esc(exErrText(EXERR))}</p>`;
   if(!EXAMES.length){ return h+(EXERR?'':'<p class="sample">// nenhum exame cadastrado ainda</p>'); }
   const kc=[color,'#FFFFFF',out.length?ST.warn.c:color,'#FFFFFF'];
@@ -785,7 +791,7 @@ function bindExames(){
     body.querySelectorAll('.ex-out li').forEach(li=>li.onclick=()=>{ exMarker=li.dataset.mk; const sl=$('exSel'); if(sl) sl.value=exMarker; drawExChart(); const c=$('exChart'); c&&c.scrollIntoView({behavior:RM?'auto':'smooth',block:'center'}); });
     body.querySelectorAll('.ex-del').forEach(b=>b.onclick=async()=>{
       const e=EXAMES.find(x=>x.id===b.dataset.id); if(!e||!confirm(`Excluir o exame de ${exDate(e.data)}? Não dá para desfazer.`)) return;
-      try{ await window.cortexExames.remove(e.id); EXAMES=EXAMES.filter(x=>x.id!==e.id); applyExamStatus(); renderExamesPanel(); toast('Exame excluído'); }
+      try{ await window.cortexExames.remove(e.id); EXAMES=EXAMES.filter(x=>x.id!==e.id); applyLinks(); renderExamesPanel(); toast('Exame excluído'); }
       catch(err){ toast('Não consegui excluir: '+exErrText(err)); }
     });
     return;
@@ -822,9 +828,130 @@ function bindExames(){
       const ex={data,laboratorio:lab,marcadores};
       const id=await window.cortexExames.save(ex);
       EXAMES=[...EXAMES,{id,...ex}].sort((x,y)=>String(x.data).localeCompare(String(y.data))); EXERR=null;
-      exMode='list'; exMarker=null; applyExamStatus(); renderExamesPanel(); toast('Exame salvo');
+      exMode='list'; exMarker=null; applyLinks(); renderExamesPanel(); toast('Exame salvo');
     }catch(e2){ err.textContent='Não consegui salvar: '+exErrText(e2); btn.disabled=false; btn.textContent='Salvar exame'; }
   };
+}
+
+
+/* ================= LIGAÇÕES: agenda -> áreas, Secretina -> Financeiro ================= */
+let CFGX={regras:[],calendarios:{}}, AGENDA={at:0,data:null}, RESUMO=null, RESUMO_ERR=null;
+const SECRETINA_URL='https://secretina.barukstore.com.br/secretina-dashboard.html';
+const brl=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const brl0=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{maximumFractionDigits:0});
+const TZ='America/Sao_Paulo';
+const dayKeyBR=d=>d.toLocaleDateString('sv-SE',{timeZone:TZ});
+const hmBR=d=>d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:TZ});
+const semAcento=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+const reEsc=t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+
+function evBounds(e){
+  if(e.diaInteiro){
+    const i=String(e.inicio).slice(0,10), f=e.fim?String(e.fim).slice(0,10):i;
+    const ult=dayKeyBR(new Date(Date.parse(f+'T12:00:00-03:00')-864e5));
+    return {start:new Date(i+'T00:00:00-03:00'), end:new Date((ult<i?i:ult)+'T23:59:59-03:00'), allDay:true, d0:i};
+  }
+  const st=new Date(e.inicio); return {start:st, end:e.fim?new Date(e.fim):st, allDay:false, d0:dayKeyBR(st)};
+}
+function evWhen(e){
+  const b=evBounds(e), hoje=dayKeyBR(new Date()), amanha=dayKeyBR(new Date(Date.now()+864e5));
+  const d=b.d0<hoje?hoje:b.d0;
+  const dia=d===hoje?'hoje':d===amanha?'amanhã':exShort(d);
+  return dia+(b.allDay?'':' '+hmBR(b.start));
+}
+const evShort=e=>{ const t=String(e.titulo||'(sem título)'); return (t.length>20?t.slice(0,19)+'…':t)+' · '+evWhen(e); };
+function classify(e){
+  const txt=semAcento((e.titulo||'')+' '+(e.local||''));
+  for(const r of CFGX.regras||[]){
+    for(const p of r.palavras||[]){
+      const w=semAcento(p).trim(); if(!w) continue;
+      if(new RegExp('(^|[^a-z0-9])'+reEsc(w)).test(txt)) return {area:r.area,sub:r.sub||null};
+    }
+  }
+  const c=(CFGX.calendarios||{})[e.calendario]; return c?{area:c.area,sub:c.sub||null}:null;
+}
+// evento mais relevante: os com horário antes dos de dia inteiro
+const pickEv=l=>l.find(e=>!e.diaInteiro)||l[0];
+function agendaCardHTML(sub){
+  const evs=(sub&&sub._evs)||[]; if(!evs.length) return '';
+  const a=AREAS.find(x=>x.subs.includes(sub)), col=a?COL[a.id]:'#fff';
+  return `<div class="card"><div class="sec">Próximos compromissos</div><ul class="tl">`+evs.slice(0,6).map(e=>`<li><i style="background:${col}"></i><span class="d">${esc(evWhen(e))}</span><span>${esc(e.titulo||'(sem título)')}</span></li>`).join('')+`</ul></div>`;
+}
+function applyAgendaLinks(){
+  AREAS.forEach(a=>{ a._evs=[]; a.subs.forEach(s=>{ s._evs=[]; }); });
+  const agora=new Date(), ate=Date.now()+7*864e5;
+  const evs=((AGENDA.data&&AGENDA.data.eventos)||[]).filter(e=>evBounds(e).end>=agora)
+    .sort((x,y)=>evBounds(x).start-evBounds(y).start);
+  evs.forEach(e=>{
+    const c=classify(e); if(!c) return;
+    const a=AREAS.find(x=>x.id===c.area); if(!a) return;
+    a._evs.push(e); const s=c.sub&&a.subs.find(x=>x.id===c.sub); if(s) s._evs.push(e);
+  });
+  AREAS.forEach(a=>{
+    a.subs.forEach(s=>{
+      const e=pickEv(s._evs); if(!e||evBounds(e).start>ate) return;
+      if(s.st==='idle') s.st='ok';
+      if(s.st==='ok') s.note=evShort(e);
+    });
+  });
+}
+function finPeriodo(){ return dayKeyBR(new Date()).slice(0,7); }
+function applyFinStatus(){
+  const a=AREAS.find(x=>x.id==='fin'); if(!a) return;
+  const sub=id=>a.subs.find(x=>x.id===id), R=RESUMO;
+  ['fluxo','contas','invest'].forEach(id=>{ delete LEAF['fin/'+id]; });
+  a.m=null;
+  if(!R){
+    const t=RESUMO_ERR?'sem acesso':'sem resumo';
+    ['fluxo','contas','invest'].forEach(id=>{ const s=sub(id); if(s){ s.st='idle'; s.note=t; } });
+    const f=sub('fluxo'); if(f) LEAF['fin/fluxo']={kpis:[],items:[],link:{t:'Abrir na Secretina',url:SECRETINA_URL},
+      foot:RESUMO_ERR?'// não consegui ler o resumo: '+exErrText(RESUMO_ERR):'// a Secretina ainda não gravou o resumo deste mês'};
+    return;
+  }
+  const idade=R.geradoEm?Math.round((Date.now()-Date.parse(R.geradoEm))/36e5):null;
+  const foot=`// resumo de ${R.mes} · gravado pela Secretina${R.geradoEm?' em '+exShort(dayKeyBR(new Date(R.geradoEm)))+' '+hmBR(new Date(R.geradoEm)):''}${idade!=null&&idade>48?' · DESATUALIZADO (abra a Secretina para atualizar)':''}`;
+  const link={t:'Abrir na Secretina',url:SECRETINA_URL};
+  a.m={v:R.saldo,dec:0,pre:'R$ ',u:''};
+  const f=sub('fluxo'), c=sub('contas'), i=sub('invest');
+  if(f){ f.st=R.saldo<0?'alert':'ok'; f.note=R.saldo<0?'saldo negativo':'saldo '+brl0(R.saldo);
+    LEAF['fin/fluxo']={kpis:[['Saldo do mês',brl(R.saldo),'caixa'],['Entradas',brl(R.entradas)],['Saídas',brl(R.saidas)],['Saldo anterior',brl(R.saldoInicial)]],items:[],link,foot}; }
+  const v5=(R.aVencer5||{}).qtd||0, v30=(R.aVencer30||{}).qtd||0, at=(R.atrasadas||{}).qtd||0;
+  if(c){ c.st=(v5||at)?'warn':'ok'; c.note=at?`${at} atrasada${at>1?'s':''}`:v5?`${v5} vence${v5>1?'m':''} em até 5 dias`:v30?`${v30} nos próx. 30 dias`:'em dia';
+    LEAF['fin/contas']={kpis:[['Até 5 dias',String(v5),brl((R.aVencer5||{}).total)],['Até 30 dias',String(v30),brl((R.aVencer30||{}).total)],['Atrasadas',String(at),brl((R.atrasadas||{}).total)]],
+      itemsTitle:'Próximos vencimentos',items:(R.proximas||[]).map(p=>[exShort(p.venc),`${p.nome} · ${brl(p.valor)}`,p.dias<=5?'warn':'ok']),link,foot}; }
+  if(i){ i.st='ok'; i.note=brl0(R.totalInvestido);
+    LEAF['fin/invest']={kpis:[['Total investido',brl(R.totalInvestido)]],items:[],link,foot}; }
+}
+function refreshUI(){
+  if(view==='cards') renderCards();
+  else if(hud.children.length){ hud.innerHTML=''; if(mode==='area'&&cur) areaHUD(cur); else if(mode==='brain') brainHUD(); }
+}
+function applyLinks(){
+  if(!AREAS.length) return;
+  applyExamStatus(); applyFinStatus(); applyAgendaLinks();
+  AREAS.forEach(a=>{
+    a.st=rollup(a.subs);
+    const ruim=(a.st==='alert'||a.st==='warn')&&a.subs.find(s=>s.st===a.st);
+    const prox=pickEv(a._evs.filter(e=>evBounds(e).start<=Date.now()+3*864e5));
+    a.note=ruim?`${a.st==='alert'?'crítico':'atenção'}: ${ruim.name.toLowerCase()}`:prox?evShort(prox):a.st==='ok'?'em dia':'sem dados';
+  });
+  refreshUI();
+}
+async function loadAgendaData(force){
+  if(!force&&AGENDA.data&&Date.now()-AGENDA.at<120000) return AGENDA.data;
+  const d=await window.cortexLoadAgenda(14); AGENDA={at:Date.now(),data:d}; applyLinks(); return d;
+}
+async function loadResumo(){
+  try{ RESUMO=await window.cortexResumo.get(finPeriodo()); RESUMO_ERR=null; }catch(e){ RESUMO=null; RESUMO_ERR=e; console.warn('resumo',e); }
+  applyLinks();
+}
+function goToLeaf(aid,sid){
+  const a=AREAS.find(x=>x.id===aid); if(!a) return; const s=sid&&a.subs.find(x=>x.id===sid);
+  if(view==='cards'){ cur=a; renderCards(); chrome(); if(s) openLeaf(a,s); return; }
+  const abrir=()=>{ enterArea(a); if(s) setTimeout(()=>openLeaf(a,s),1100); };
+  if(mode==='area'&&cur===a){ if(s) openLeaf(a,s); }
+  else if(mode==='area'){ exitArea(); setTimeout(abrir,1400); }
+  else abrir();
 }
 
 /* ================= INÍCIO (chamado após login e leitura da configuração) ================= */
@@ -836,10 +963,13 @@ window.startCortex=function(cfg){
   document.body.classList.add('on');
   window.cortexAgendaUI&&window.cortexAgendaUI.show();
   applyView();
+  CFGX={regras:cfg.regras||[],calendarios:cfg.calendarios||{}};
   if(window.cortexExames) loadExames();
+  if(window.cortexResumo) loadResumo();
+  if(window.cortexLoadAgenda) loadAgendaData(true).catch(e=>console.warn('agenda',e));
 };
 window.stopCortex=function(){
-  hud.innerHTML=''; closeLeaf(true); mode='brain'; cur=null; leaf=null; AREAS=[]; EXAMES=[]; EXERR=null; exMarker=null; exMode='list';
+  hud.innerHTML=''; closeLeaf(true); mode='brain'; cur=null; leaf=null; AREAS=[]; EXAMES=[]; EXERR=null; exMarker=null; exMode='list'; RESUMO=null; RESUMO_ERR=null; AGENDA={at:0,data:null}; CFGX={regras:[],calendarios:{}};
   P.forEach(p=>{ p.ta=0; p.sa=p.ca; p.t0=performance.now(); p.dur=600; p.sx=p.x; p.sy=p.y; p.tx=p.x; p.ty=p.y; });
   document.getElementById('cards').innerHTML=''; document.body.classList.remove('on'); window.cortexAgendaUI&&window.cortexAgendaUI.hide(); chrome();
 };
@@ -870,7 +1000,9 @@ window.cortexToast=toast;
     keys.forEach(k=>{
       h+=`<div class="a-day${k===hoje?' hoje':''}">${esc(dayLabel(k))}</div>`;
       by[k].forEach(e=>{
-        h+=`<div class="a-ev"><div class="a-t">${e.diaInteiro?'dia todo':hm(new Date(e.inicio))}</div><div><div class="a-ti">${esc(e.titulo||'(sem título)')}</div><div class="a-cal">${esc(e.calendario||'')}${e.local?' · '+esc(e.local):''}</div></div></div>`;
+        const c=classify(e), ar=c&&AREAS.find(x=>x.id===c.area), su=ar&&c.sub&&ar.subs.find(x=>x.id===c.sub);
+        const lk=ar?`<div class="a-link" data-a="${esc(ar.id)}" data-s="${su?esc(su.id):''}" style="color:${COL[ar.id]}">→ ${esc(ar.name)}${su?' · '+esc(su.name):''}</div>`:'';
+        h+=`<div class="a-ev"><div class="a-t">${e.diaInteiro?'dia todo':hm(new Date(e.inicio))}</div><div><div class="a-ti">${esc(e.titulo||'(sem título)')}</div><div class="a-cal">${esc(e.calendario||'')}${e.local?' · '+esc(e.local):''}</div>${lk}</div></div>`;
       });
     });
     body.innerHTML=h;
@@ -878,13 +1010,14 @@ window.cortexToast=toast;
   async function load(force){
     if(!force && Date.now()-loaded<120000) return;
     body.innerHTML='<div class="a-msg">// carregando…</div>';
-    try{ render(await window.cortexLoadAgenda(14)); loaded=Date.now(); }
+    try{ render(await loadAgendaData(true)); loaded=Date.now(); }
     catch(e){ body.innerHTML=`<div class="a-msg">// agenda indisponível: ${esc(e.message||e)}</div>`; }
   }
   function open(){ ag.classList.add('on'); ag.setAttribute('aria-hidden','false'); load(); }
   function close(){ ag.classList.remove('on'); ag.setAttribute('aria-hidden','true'); }
   btn.addEventListener('click',()=>ag.classList.contains('on')?close():open());
   document.getElementById('agClose').addEventListener('click',close);
+  body.addEventListener('click',ev=>{ const l=ev.target.closest('.a-link'); if(l){ close(); goToLeaf(l.dataset.a,l.dataset.s); } });
   window.cortexAgendaUI={show:()=>{btn.hidden=false;}, hide:()=>{btn.hidden=true;close();loaded=0;}};
 })();
 

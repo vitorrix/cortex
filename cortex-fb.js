@@ -7,7 +7,7 @@ import { getFirestore, doc, getDoc, setDoc, collection, getDocs, addDoc, deleteD
 import { firebaseConfig } from "./firebase-config.js";
 
 // Estrutura inicial (sem dado pessoal). Gravada uma única vez se o documento não existir.
-const DEFAULT_CONFIG = { versao: 1, areas: [
+const DEFAULT_CONFIG = { versao: 2, areas: [
   { id:'fin', name:'Financeiro', color:'#B6FF3B', x:305, y:240, subs:[
     {id:'fluxo',name:'Fluxo de caixa'},{id:'contas',name:'Contas a pagar'},{id:'invest',name:'Investimentos'},{id:'patri',name:'Patrimônio'},{id:'empresas',name:'Empresas'}]},
   { id:'est', name:'Estudos', color:'#3FC8FF', x:695, y:240, subs:[
@@ -19,8 +19,37 @@ const DEFAULT_CONFIG = { versao: 1, areas: [
   { id:'esp', name:'Esportes', color:'#FF9F0A', x:335, y:585, subs:[
     {id:'treinos',name:'Treinos'},{id:'corpo',name:'Evolução corporal'},{id:'metas',name:'Metas'},{id:'personal',name:'Personal'}]},
   { id:'fam', name:'Família', color:'#C277FF', x:665, y:585, subs:[
-    {id:'thais',name:'Thais'},{id:'joao',name:'João'},{id:'pais',name:'Pais'},{id:'datas',name:'Datas e eventos'},{id:'pets',name:'Pets'}]}
-]};
+    {id:'thais',name:'Thais'},{id:'joao',name:'João'},{id:'pais',name:'Pais'},{id:'datas',name:'Datas e eventos'},{id:'pets',name:'Pets'}]},
+  { id:'pes', name:'Pessoal', color:'#2DD4BF', x:500, y:165, subs:[
+    {id:'comp',name:'Compromissos'},{id:'cuidados',name:'Cuidados pessoais'}]}
+],
+// Agenda -> área/galho. Vale a primeira regra cujo texto (título + local) começa alguma palavra.
+// Sem regra, vale o calendário de origem. Editável no Firestore (users/{uid}/cortex/config).
+regras: [
+  {area:'sau',sub:'exames',palavras:['exame','coleta','ressonância','ultrassom','tomografia','laboratório','hemograma','raio x','raio-x','eletrocardiograma','ecocardiograma']},
+  {area:'sau',sub:'consultas',palavras:['consulta','médico','dentista','cardiologista','dermatologista','ortopedista','oftalmologista','nutricionista','psicólogo','psiquiatra','urologista','retorno']},
+  {area:'sau',sub:'trat',palavras:['fisioterapia','terapia','tratamento']},
+  {area:'esp',sub:'personal',palavras:['personal']},
+  {area:'esp',sub:'treinos',palavras:['treino','academia','musculação','corrida','natação','pilates','crossfit','jiu']},
+  {area:'est',sub:'idiomas',palavras:['inglês','espanhol','idioma']},
+  {area:'est',sub:'cursos',palavras:['aula','curso','prova','faculdade','workshop']},
+  {area:'fam',sub:'datas',palavras:['aniversário','casamento','formatura','festa']},
+  {area:'fam',sub:'thais',palavras:['thais']},
+  {area:'tra',sub:'baruk',palavras:['reunião','cliente','fornecedor']},
+  {area:'pes',sub:'cuidados',palavras:['barbeiro','cabeleireiro','manicure','massagem','salão','depilação']}
+],
+calendarios: { 'Pessoal':{area:'pes',sub:'comp'}, 'Baruk':{area:'tra',sub:'baruk'}, 'Espaçolaser':{area:'pes',sub:'cuidados'} }
+};
+
+// Documentos antigos (versao 1) ganham Pessoal, regras e calendários sem perder o que já existe.
+function upgradeConfig(cfg) {
+  if ((cfg.versao || 1) >= 2) return cfg;
+  const out = { ...cfg, versao: 2, areas: [...(cfg.areas || [])] };
+  if (!out.areas.some(a => a.id === 'pes')) out.areas.push(DEFAULT_CONFIG.areas.find(a => a.id === 'pes'));
+  if (!out.regras) out.regras = DEFAULT_CONFIG.regras;
+  if (!out.calendarios) out.calendarios = DEFAULT_CONFIG.calendarios;
+  return out;
+}
 
 const $ = id => document.getElementById(id);
 const loginEl = $('login'), errEl = $('lErr');
@@ -42,7 +71,11 @@ if (!firebaseConfig.apiKey) {
   async function loadConfig(uid) {
     const ref = doc(db, 'users', uid, 'cortex', 'config');
     const snap = await getDoc(ref);
-    if (snap.exists()) return snap.data();
+    if (snap.exists()) {
+      const atual = snap.data(), novo = upgradeConfig(atual);
+      if (novo !== atual) { try { await setDoc(ref, novo); } catch (e) { console.warn('config não atualizada', e.code || e.message); } }
+      return novo;
+    }
     await setDoc(ref, DEFAULT_CONFIG);
     return DEFAULT_CONFIG;
   }
@@ -59,6 +92,17 @@ if (!firebaseConfig.apiKey) {
       return ref.id;
     },
     async remove(id) { await deleteDoc(doc(db, 'users', auth.currentUser.uid, 'cortex_exames', id)); }
+  };
+
+  // Resumo financeiro: gravado pela Secretina em users/{uid}/resumo/AAAA-MM. O Córtex só LÊ.
+  window.cortexResumo = {
+    async get(mesKey) {
+      const snap = await getDoc(doc(db, 'users', auth.currentUser.uid, 'resumo', mesKey));
+      if (!snap.exists()) return null;
+      const d = snap.data();
+      if (d.geradoEm && d.geradoEm.toDate) d.geradoEm = d.geradoEm.toDate().toISOString();
+      return d;
+    }
   };
 
   // Agenda: o Worker valida o ID token e só responde ao dono. URL pública, sem segredo.
