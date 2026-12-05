@@ -1038,8 +1038,37 @@ window.startCortex=function(cfg){
   if(window.cortexResumo) loadResumo();
   loadEixo();
   if(window.cortexLoadAgenda) loadAgendaData(true).catch(e=>console.warn('agenda',e));
+  startAutoRefresh();
 };
+/* Releitura automática: a cada 5 min e ao voltar para a aba (se passou >60 s). Exames não entram (só o Córtex grava). */
+let AUTO={t:null,at:0,busy:false,vis:null};
+async function autoRefresh(){
+  if(AUTO.busy||!AREAS.length||document.hidden) return;
+  AUTO.busy=true; AUTO.at=Date.now();
+  try{
+    const antes=JSON.stringify([RESUMO,EIXO.R]);
+    const tarefas=[];
+    if(window.cortexResumo) tarefas.push(loadResumo());
+    tarefas.push(loadEixo());
+    if(window.cortexLoadAgenda) tarefas.push(loadAgendaData(true).catch(e=>console.warn('agenda',e)));
+    await Promise.all(tarefas);
+    const mudou=antes!==JSON.stringify([RESUMO,EIXO.R]);
+    if(mudou&&leaf&&cur&&['fluxo','contas','invest','eixo'].includes(leaf.id)) openLeaf(cur,leaf);
+  }finally{ AUTO.busy=false; }
+}
+function startAutoRefresh(){
+  stopAutoRefresh();
+  AUTO.at=Date.now();
+  AUTO.t=setInterval(autoRefresh,5*60*1000);
+  AUTO.vis=()=>{ if(!document.hidden&&Date.now()-AUTO.at>60000) autoRefresh(); };
+  document.addEventListener('visibilitychange',AUTO.vis);
+}
+function stopAutoRefresh(){
+  if(AUTO.t){ clearInterval(AUTO.t); AUTO.t=null; }
+  if(AUTO.vis){ document.removeEventListener('visibilitychange',AUTO.vis); AUTO.vis=null; }
+}
 window.stopCortex=function(){
+  stopAutoRefresh();
   hud.innerHTML=''; closeLeaf(true); mode='brain'; cur=null; leaf=null; AREAS=[]; EXAMES=[]; EXERR=null; exMarker=null; exMode='list'; RESUMO=null; RESUMO_ERR=null; EIXO={estado:'carregando',R:null,err:null}; AGENDA={at:0,data:null}; CFGX={regras:[],calendarios:{}};
   P.forEach(p=>{ p.ta=0; p.sa=p.ca; p.t0=performance.now(); p.dur=600; p.sx=p.x; p.sy=p.y; p.tx=p.x; p.ty=p.y; });
   document.getElementById('cards').innerHTML=''; document.body.classList.remove('on'); window.cortexAgendaUI&&window.cortexAgendaUI.hide(); chrome();
